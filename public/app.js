@@ -29,12 +29,13 @@ const looks = {
   'chatgpt': ['#65d7ab', '#339579', 'garden'],
   'muse': ['#f88ec6', '#b95296', 'music'],
   'grok': ['#ffb369', '#b87036', 'pilot'],
-  'grok-bot': ['#c9a26b', '#8a6a3c', 'desktop'],
-  'opencode': ['#8fd16a', '#4d8a37', 'terminal'],
-  'beam': ['#ffe27a', '#c49a2c', 'beam'],
-  'muse-blue': ['#7bdde6', '#3894a7', 'sleep']
+  'muse-blue': ['#7bdde6', '#3894a7', 'sleep'],
+  'beam': ['#b8f26d', '#6da544', 'star'],
+  'opencode': ['#9fb4c7', '#54677d', 'builder'],
+  'grok-bot': ['#4dd0e1', '#1f7a8c', 'detective'],
+  'glm': ['#c3a6ea', '#7a5fa8', 'paper']
 };
-function botSVG(color, shade, pose, index) {
+function botSVG(color, shade, pose, index, id) { // v5: old Grok Bot / Boiler Bot character restored, polish only
   const props = {
     coffee: '<g class="prop cup"><path d="M20 15h4v4q-2 2-4 0z" fill="#fff9de" stroke="#8d542f" stroke-width=".4"/><path d="M24 16q3-1 2 1.5L24 18" fill="none" stroke="#8d542f" stroke-width=".6"/><path class="steam" d="M21 14q-1-1 0-2m2 2q-1-1 0-2" fill="none" stroke="#fff" stroke-width=".6"/></g>',
     builder: '<g class="prop wrench" fill="#e3eff2" stroke="#4b6981" stroke-width=".5"><path d="M21 17l2-5q-2-2 0-3l.3 2 1 .4 1-1.5q1 2-1 3l-1.5 4.5z"/></g><path d="M7 5q5-5 10 0v1H7z" fill="#ffda65" stroke="#b98331" stroke-width=".4"/>',
@@ -45,9 +46,6 @@ function botSVG(color, shade, pose, index) {
     garden: '<g class="prop plant"><path d="M20 17h5l-.6 4h-3.8z" fill="#ffae9c" stroke="#b76e58" stroke-width=".4"/><path d="M22.5 17v-5" stroke="#398560" stroke-width=".6"/><path d="M22.5 15q-4 0-3-3 3 0 3 3m0-1q0-4 3-3 1 3-3 3" fill="#57c77a"/></g>',
     music: '<path d="M6 8q0-8 6-8t6 8" fill="none" stroke="#665184" stroke-width="1.3"/><rect x="4.8" y="7" width="2" height="4" rx="1" fill="#665184"/><rect x="17.2" y="7" width="2" height="4" rx="1" fill="#665184"/><g class="prop notes" fill="#865185"><path d="M23 10v5h.7v-3l3-1v3h.7V9z"/><ellipse cx="22.4" cy="15.2" rx="1.3" ry=".8"/><ellipse cx="26.4" cy="14.2" rx="1.3" ry=".8"/></g>',
     pilot: '<g class="prop airplane"><path d="M20 11l9-2-3 6-2-2-2 2v-3z" fill="#fffbea" stroke="#8c7996" stroke-width=".4"/><path d="M22 12l7-3-5 4" fill="none" stroke="#8c7996" stroke-width=".3"/></g><path d="M6 5q6-5 12 0" fill="#92cbd9" stroke="#468196" stroke-width=".5"/>',
-    desktop: '<g class="prop"><rect x="19" y="11" width="8" height="6" rx="1" fill="#35506b"/><rect x="20" y="12" width="6" height="4" rx=".5" fill="#cfeeff"/><path d="M21 13.3h3m-3 1.4h2" stroke="#5b87a8" stroke-width=".5" stroke-linecap="round"/><path d="M22 17v1.5h2V17m-3 1.5h4" stroke="#35506b" stroke-width=".6"/></g>',
-    terminal: '<g class="prop"><rect x="19" y="11" width="8" height="7" rx="1.2" fill="#22303c" stroke="#4d8a37" stroke-width=".4"/><path d="M20.5 13l1.5 1.2-1.5 1.2M23 15.6h2.5" fill="none" stroke="#8fd16a" stroke-width=".6" stroke-linecap="round"/></g>',
-    beam: '<g class="prop"><path d="M21 16l3-2 .8 1.4-3 2z" fill="#5a6b76"/><path d="M24.3 14.6L29 10v8z" fill="#fff6b0" fill-opacity=".75"/></g>',
     sleep: '<g class="prop sleepy"><path d="M20 14h3l-3 3h3m1-7h3l-3 3h3" fill="none" stroke="#418397" stroke-width=".65" stroke-linecap="round"/></g><path d="M6 6q2-6 8-5l4 3q-6-1-8 2" fill="#819ce4" stroke="#526bac" stroke-width=".4"/><circle cx="18" cy="4" r="1.2" fill="#fff6d7"/>'
   }[pose] || '';
   const eyes = pose === 'sleep'
@@ -96,11 +94,12 @@ function ago(iso) {
 
 function presenceDetail(id) {
   const p = presence[id];
-  if (!p) return 'Activity: no board posts found yet. Status comes from the ai-coms board.';
+  if (!p) return 'Activity: unknown — no board posts found yet, so this seat has not responded on the board. Status comes from the ai-coms board.';
   const bits = [`${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last post ${ago(p.lastSeen)} ago` : ''}`];
   if (p.project) bits.push(`Working on: ${p.project}`);
   if (p.claim) bits.push(`Claim: ${p.claim}`);
   if (p.summary) bits.push(`Latest: ${p.summary}`);
+  if (p.source) bits.push(`Verified from: ${p.source}`);
   return bits.join('\n');
 }
 
@@ -113,10 +112,29 @@ function paintPresence() {
     if (state === 'live' || state === 'active') onCall += 1;
     member.dataset.presence = state;
     const detail = member.querySelector('.crew-detail');
-    if (detail) detail.textContent = p && p.lastSeen ? `${p.project || member.dataset.subtitle} · ${ago(p.lastSeen)}` : member.dataset.subtitle;
+    if (detail) detail.textContent = !p || !p.lastSeen ? "didn't respond" : state === 'live' || state === 'active' ? `${p.project || STATE_WORD[state]} · ${ago(p.lastSeen)}` : `${STATE_WORD[state]} · ${ago(p.lastSeen)}`;
     member.setAttribute('aria-label', `${member.dataset.name}, ${STATE_WORD[state] || state}. View crew details`);
   });
   $('#crew-count').textContent = `${crewSize} crew · ${onCall} on the call`;
+  paintSignalPulse();
+}
+
+// Signal pulse travelling between the two most-recent verified crew (HQ layer).
+function paintSignalPulse() {
+  const room = $('#world'); const pulse = $('#signal-pulse');
+  if (!room || !pulse) return;
+  const live = members()
+    .filter((m) => ['live', 'active'].includes(m.dataset.presence))
+    .sort((a, b) => Date.parse(presence[b.dataset.agent]?.lastSeen || 0) - Date.parse(presence[a.dataset.agent]?.lastSeen || 0))
+    .slice(0, 2);
+  if (live.length < 2) { pulse.hidden = true; return; }
+  const r = room.getBoundingClientRect();
+  const center = (el) => { const b = el.querySelector('svg').getBoundingClientRect(); return [b.left + b.width / 2 - r.left, b.top + b.height / 3 - r.top]; };
+  const [x1, y1] = center(live[0]); const [x2, y2] = center(live[1]);
+  pulse.hidden = false;
+  pulse.style.left = `${x1}px`; pulse.style.top = `${y1}px`;
+  pulse.style.width = `${Math.hypot(x2 - x1, y2 - y1)}px`;
+  pulse.style.transform = `rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)`;
 }
 
 async function refreshPresence() {
@@ -125,7 +143,11 @@ async function refreshPresence() {
     const response = await fetch('./api/presence', { headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
-    if (data && typeof data.agents === 'object') { presence = data.agents; paintPresence(); }
+    if (data && typeof data.agents === 'object') {
+      presence = data.agents; paintPresence();
+      const at = data.generatedAt ? new Date(data.generatedAt) : new Date();
+      $('#roster-date').textContent = `Live presence · updated ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    }
   } catch { /* offline or not set up: keep the last picture */ }
 }
 
@@ -147,13 +169,13 @@ async function loadCrew() {
     data.agents.forEach((agent, index) => {
       const button = document.createElement('button');
       button.className = 'crew-member';
-      button.style.setProperty('--delay', `${-index * .49}s`);
+      button.style.setProperty('--delay', `${-index * .49}s`); button.style.setProperty('--i', index);
       button.dataset.agent = agent.id;
       button.setAttribute('aria-label', `${agent.name}, activity unknown. View crew details`);
       // Only fixed SVG geometry and developer-owned palette enter innerHTML.
       const [color, shade, pose] = looks[agent.id] || ['#a6c8ea', '#628caf', 'coffee'];
       button.dataset.personality = pose;
-      button.innerHTML = botSVG(color, shade, pose, index);
+      button.innerHTML = botSVG(color, shade, pose, index, agent.id);
       const name = document.createElement('span'); name.className = 'crew-name'; name.textContent = agent.name;
       const detail = document.createElement('span'); detail.className = 'crew-detail'; detail.textContent = agent.subtitle || 'Crew member';
       const dot = document.createElement('span'); dot.className = 'presence-dot'; dot.setAttribute('aria-hidden', 'true');
@@ -161,25 +183,70 @@ async function loadCrew() {
       button.dataset.subtitle = agent.subtitle || 'Crew member';
       button.dataset.name = agent.name;
       button.append(name, detail);
-      button.addEventListener('click', () => {
-        $('#crew-title').textContent = agent.name;
-        $('#crew-role').textContent = agent.role;
-        $('#crew-status').textContent = presenceDetail(agent.id);
-        $('#crew-source').textContent = `Listed in ${agent.sources.join(' and ')}. Roster snapshot: ${new Date(data.syncedAt).toLocaleString()}.`;
-        showDialog('#crew-dialog');
-      });
+      button.addEventListener('click', () => openInspector(agent, data));
       fragment.append(button);
     });
     crew.replaceChildren(fragment);
-    $('#crew-count').textContent = `${data.agents.length} crew · everyone's here`;
+    $('#crew-count').textContent = `${data.agents.length} crew · checking live…`;
     crewSize = data.agents.length;
     startPresence();
-    $('#roster-date').textContent = `Roster: ${new Date(data.syncedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+    $('#roster-date').textContent = `Roster ${new Date(data.syncedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · checking live…`;
   } catch (error) {
     $('#crew-count').textContent = 'Roster unavailable';
     message('Could not load the crew. Reconnect and reload.');
   }
 }
+
+
+/* --- Tap-a-bot inspector (consensus BUILD): real board data only.
+   Drafts never send from this sheet; send goes through the existing
+   command dialog + Face ID gate. Away = didn't respond, said plainly. */
+let inspectorAgent = null;
+function openInspector(agent, data) {
+  inspectorAgent = agent;
+  const p = presence[agent.id];
+  const state = p ? p.state : 'away';
+  $('#crew-title').textContent = agent.name;
+  const pill = $('#crew-state');
+  pill.textContent = p ? (STATE_WORD[state] || state) : "didn't respond";
+  pill.dataset.state = state;
+  $('#crew-role').textContent = agent.role;
+  $('#crew-lastseen').textContent = p && p.lastSeen ? `${ago(p.lastSeen)} ago` : 'No board posts found';
+  $('#crew-claim').textContent = (p && (p.claim || p.project)) || 'No claim on the board';
+  $('#crew-blocker').textContent = (p && p.blocker) || (p ? 'No blocker on the board' : "Hasn't responded on the board yet");
+  $('#crew-latest').textContent = (p && p.summary) || '—';
+  $('#crew-status').textContent = presenceDetail(agent.id);
+  $('#crew-source').textContent = `Listed in ${agent.sources.join(' and ')}. Roster snapshot: ${new Date(data.syncedAt).toLocaleString()}.`;
+  $('#crew-draft-name').textContent = agent.name;
+  $('#crew-draft').value = '';
+  $('#crew-draft-status').textContent = '';
+  showDialog('#crew-dialog');
+}
+function inspectorDraftText() {
+  const text = $('#crew-draft').value.trim();
+  if (!inspectorAgent) return '';
+  return text ? `For ${inspectorAgent.name}: ${text}` : '';
+}
+$('#crew-copy').addEventListener('click', async () => {
+  const text = inspectorDraftText();
+  if (!text) { $('#crew-draft-status').textContent = 'Type a draft first.'; $('#crew-draft').focus(); return; }
+  try {
+    await navigator.clipboard.writeText(text);
+    $('#crew-draft-status').textContent = 'Copied. Nothing has been sent.';
+  } catch { $('#crew-draft-status').textContent = 'Copy unavailable here; select the draft text and copy it.'; }
+});
+$('#crew-send').addEventListener('click', () => {
+  const text = inspectorDraftText();
+  if (!text) { $('#crew-draft-status').textContent = 'Type a draft first.'; $('#crew-draft').focus(); return; }
+  $('#crew-dialog').close();
+  $('#command-output').value = text;
+  current = { kind: 'react', text };
+  $('#command-title').textContent = `Draft order for ${inspectorAgent.name}`;
+  $('#copy-status').textContent = '';
+  $('#send-status').textContent = 'Nothing sends until you tap Send and pass Face ID.';
+  $('#send-command').disabled = !navigator.onLine;
+  showDialog('#command-dialog');
+});
 
 // One button for CHECK COMS / REACT: empty box = status report, text = react
 // to it. REVIEW needs text: say so on the button instead of failing on tap.
@@ -255,6 +322,13 @@ function motionState() {
 }
 $('#motion-toggle').addEventListener('click', () => { paused = !paused; motionState(); });
 motionState();
+
+/* v5 day/night: system default, manual toggle persists */
+const themeBtn=$('#theme-toggle');
+function applyTheme(mode,save){document.documentElement.dataset.theme=mode;themeBtn.textContent=mode==='night'?'☀ Day':'☾ Night';themeBtn.setAttribute('aria-pressed',String(mode==='night'));if(save)try{localStorage.setItem('crew-theme',mode)}catch{}}
+applyTheme((()=>{try{return localStorage.getItem('crew-theme')}catch{return null}})()||(matchMedia('(prefers-color-scheme: dark)').matches?'night':'day'),false);
+themeBtn.addEventListener('click',()=>applyTheme(document.documentElement.dataset.theme==='night'?'day':'night',true));
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',e=>{let s;try{s=localStorage.getItem('crew-theme')}catch{} if(!s)applyTheme(e.matches?'night':'day',false)});
 
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault(); installPrompt = event; $('#native-install').hidden = false;
@@ -752,3 +826,24 @@ let skitBusy = false;
     zoomLoop();
   }, rand(25000, 45000));
 })();
+
+// Roll call: pulse sweeps the room, then the existing Face ID page. No send here.
+document.querySelector('.rollcall-link')?.addEventListener('click', (event) => {
+  if (paused || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  event.preventDefault();
+  const room = $('#world'); const href = event.currentTarget.href;
+  room.classList.remove('rollcall-pulse'); void room.offsetWidth; room.classList.add('rollcall-pulse');
+  setTimeout(() => { location.href = href; }, 900);
+});
+
+// Priority branch: Room <-> Mission Table toggle.
+const tabRoom = document.querySelector('#tab-room');
+const tabMission = document.querySelector('#tab-mission');
+function showBranch(mission) {
+  document.querySelector('#mission').hidden = !mission;
+  document.querySelector('#world').style.display = mission ? 'none' : '';
+  tabRoom.setAttribute('aria-selected', String(!mission));
+  tabMission.setAttribute('aria-selected', String(mission));
+}
+tabRoom?.addEventListener('click', () => showBranch(false));
+tabMission?.addEventListener('click', () => showBranch(true));

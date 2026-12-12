@@ -7,7 +7,7 @@ export function composeCommand(kind, input = '') {
   if (kind === 'check') return `CHECK COMS${text ? `\n\nFocus:\n${text}` : ''}\n\nReport the latest handoff, current owners, blockers and the exact next step.\n\n${prelude}`;
   // Each agent answers by appending its own "✓ check" to this order's board
   // line; Crew status reads those marks (lib/status.mjs parseRollCall).
-  if (kind === 'rollcall') return `ROLL CALL${text ? `\n\nNote:\n${text}` : ''}\n\nOn your next check-in, append \`· <your agent id> ✓ check <HH:MM> ET\` to the end of this order's [sneaks → all] line on BOARD.md. That is all; no handoff needed for this.\n\n${prelude}`;
+  if (kind === 'rollcall') return `ROLL CALL${text ? `\n\nNote:\n${text}` : ''}\n\nStanding directive (Sneaks, 2026-12-12): bring original ideas and honest feedback, not only execution. Evolution of intelligence from both sides.\n\nOn your next check-in: 1) append \`· <your agent id> ✓ check <HH:MM> ET\` to the end of this order's [sneaks → all] line on BOARD.md; 2) post a short handoff with your current status (claim/project/blocker/next step), your first original idea labelled BUILD / TEST / PARK / KILL with evidence, and one piece of honest feedback on current direction. Ideas are proposals: Sneaks decides, approval gates unchanged, no spend/public sends/deploys without his go.\n\n${prelude}`;
   if (!['react', 'review'].includes(kind)) throw new Error('Unknown command');
   if (!text) throw new Error('Add an idea, a link, or text first.');
   const task = kind === 'react'

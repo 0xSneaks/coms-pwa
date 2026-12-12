@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildPresence, crewIdFor, etToDate, handlePresence, parseClaims, parseLatest,
+  buildPresence, crewIdFor, etToDate, handlePresence, parseBoardActivity, parseClaims, parseCommitActivity, parseLatest,
   resetPresenceCache, stateFor
 } from '../lib/presence.mjs';
 
@@ -45,8 +45,10 @@ test('crewIdFor maps board tags onto roster ids', () => {
   assert.equal(crewIdFor('paperclip-vm'), 'claude-code (paperclip-vm)');
   assert.equal(crewIdFor('deepseek'), 'deepseek');
   assert.equal(crewIdFor('grok-bot'), 'grok-bot');
-  assert.equal(crewIdFor('opencode'), 'opencode');
+  assert.equal(crewIdFor('fabok'), 'grok-bot');
   assert.equal(crewIdFor('beam'), 'beam');
+  assert.equal(crewIdFor('opencode'), 'opencode');
+  assert.equal(crewIdFor('glm'), 'glm');
   assert.equal(crewIdFor('unlisted-agent'), null);
   assert.equal(crewIdFor(''), null);
 });
@@ -102,6 +104,7 @@ function mockGitHub(calls) {
     assert.equal(init.headers.Authorization, `Bearer ${ENV.GITHUB_TOKEN}`);
     if (url.endsWith('/contents/handoffs')) return Response.json(NAMES.map((name) => ({ name, type: 'file' })));
     if (url.endsWith('/contents/BOARD.md')) return new Response(BOARD);
+    if (url.includes('/commits')) return Response.json([{ commit: { message: 'muse: board thing', author: { date: '2026-11-02T04:20:00Z' } } }]);
     return new Response('nope', { status: 404 });
   };
 }
@@ -115,10 +118,10 @@ test('handler: same-origin GET, cached, no token leak', async () => {
   const text = await res.text();
   assert.ok(!text.includes(ENV.GITHUB_TOKEN));
   assert.equal(JSON.parse(text).agents.claude.state, 'live');
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 3);
   const again = await handlePresence(req(), ENV, { ...deps, now: NOW + 5e3 });
   assert.equal(again.status, 200);
-  assert.equal(calls.length, 2, 'served from cache');
+  assert.equal(calls.length, 3, 'served from cache');
 });
 
 test('handler: refuses cross-site, wrong origin, non-GET, missing token', async () => {
@@ -137,4 +140,21 @@ test('handler: fails soft when GitHub is down', async () => {
   assert.equal(res.status, 502);
   const boom = async () => { throw new Error('net'); };
   assert.equal((await handlePresence(req(), ENV, { now: NOW, fetchImpl: boom, limit: () => true })).status, 502);
+});
+
+test('board-wide + commit activity give honest ages to every crew id', () => {
+  const board = `- [beam \u2192 muse] bench-lane \u00b7 try it \u00b7 OPEN \u00b7 2026-10-20
+- [sneaks \u2192 all] general \u00b7 ROLL CALL \u00b7 OPEN \u00b7 2026-11-01 \u00b7 glm \u2713 check 09:15`;
+  const b = parseBoardActivity(board);
+  assert.equal(b.beam.project, 'bench-lane');
+  assert.ok(b.glm.at instanceof Date);
+  const c = parseCommitActivity([
+    { commit: { message: 'codex: parity sign-off', author: { date: '2026-11-02T04:20:00Z' } } },
+    { commit: { message: 'BOARD: ambiguous, skipped', author: { date: '2026-11-02T04:25:00Z' } } }
+  ]);
+  assert.deepEqual(Object.keys(c), ['codex']);
+  const { agents } = buildPresence([], board, NOW, []);
+  assert.equal(agents.beam.state, 'away'); // old, but honestly dated
+  assert.ok(agents.beam.lastSeen);
+  assert.equal(agents.beam.source, 'board');
 });
