@@ -1,5 +1,5 @@
 {
-  "syncedAt": "2026-11-09T02:17:04.433Z",
+  "syncedAt": "2026-12-15T16:30:00.000Z",
   "sources": [
     "0xSneaks/ai-coms/AGENTS-ROSTER.md",
     "0xSneaks/ai-coms/ROLLCALL.md"
@@ -155,6 +155,116 @@
       "name": "Blue",
       "subtitle": "Muse sub-agent",
       "activity": "unknown"
+    },
+    {
+      "id": "kimi",
+      "role": "Kimi K3.1 Pro on Experiential, reached through Muse's gateway. Strongest coder on the bench.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Kimi",
+      "subtitle": "Hard builds · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "minimax",
+      "role": "MiniMax M3.1 Flash on Experiential, reached through Muse's gateway.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "MiniMax",
+      "subtitle": "Fast lane · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "ling",
+      "role": "Ling 3.0 Flash on Experiential, reached through Muse's gateway. Cheap bulk work.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Ling",
+      "subtitle": "Grunt lane · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "gemini",
+      "role": "Gemini 3.8 Flash on Experiential, reached through Muse's gateway. Reads screenshots and images.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Gemini",
+      "subtitle": "Vision · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "gpt-terra",
+      "role": "GPT-6.1 Terra on Experiential, reached through Muse's gateway. Non-ZDR: paper/public data only.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "GPT Terra",
+      "subtitle": "Included · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "gpt-luna",
+      "role": "GPT-6 Luna on Experiential, reached through Muse's gateway. Non-ZDR: paper/public data only.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "GPT Luna",
+      "subtitle": "Included · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "seed",
+      "role": "Seed 2.1 Turbo on Experiential, reached through Muse's gateway. Non-ZDR: paper/public data only.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Seed",
+      "subtitle": "Seed 2.1 · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "clef",
+      "role": "Clef decision model on Experiential (ZDR), reached through Muse. Returns probabilities, not chat.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Clef",
+      "subtitle": "Judge · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "clef-flash",
+      "role": "Clef Flash decision model on Experiential (ZDR), reached through Muse. Returns probabilities, not chat.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Clef Flash",
+      "subtitle": "Judge · via Muse",
+      "activity": "unknown",
+      "gateway": true
+    },
+    {
+      "id": "jev",
+      "role": "Jev decision model on Experiential, reached through Muse. Returns probabilities, not chat. Non-ZDR: paper/public data only.",
+      "sources": [
+        "Sneaks selected roster 2026-12-15"
+      ],
+      "name": "Jev",
+      "subtitle": "Judge · via Muse",
+      "activity": "unknown",
+      "gateway": true
     }
   ]
 }

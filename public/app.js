@@ -33,7 +33,17 @@ const looks = {
   'beam': ['#b8f26d', '#6da544', 'star'],
   'opencode': ['#9fb4c7', '#54677d', 'builder'],
   'grok-bot': ['#4dd0e1', '#1f7a8c', 'detective'],
-  'glm': ['#c3a6ea', '#7a5fa8', 'paper']
+  'glm': ['#c3a6ea', '#7a5fa8', 'paper'],
+  'kimi': ['#e8b04b', '#a8742a', 'builder'],
+  'minimax': ['#d96c85', '#9c4258', 'music'],
+  'ling': ['#8fc97f', '#54824a', 'garden'],
+  'gemini': ['#7f9fd4', '#4a6396', 'detective'],
+  'gpt-terra': ['#c98a5e', '#8f5a38', 'pilot'],
+  'gpt-luna': ['#a8b8d8', '#66799e', 'sleep'],
+  'seed': ['#a9c46b', '#71883e', 'garden'],
+  'clef': ['#d4af6a', '#96762f', 'orb'],
+  'clef-flash': ['#e3c98f', '#ab8c4c', 'orb'],
+  'jev': ['#8d9db5', '#57687f', 'paper']
 };
 function botSVG(color, shade, pose, index, id) { // v5: old Grok Bot / Boiler Bot character restored, polish only
   const props = {
@@ -112,7 +122,7 @@ function paintPresence() {
     if (state === 'live' || state === 'active') onCall += 1;
     member.dataset.presence = state;
     const detail = member.querySelector('.crew-detail');
-    if (detail) detail.textContent = !p || !p.lastSeen ? "didn't respond" : state === 'live' || state === 'active' ? `${p.project || STATE_WORD[state]} · ${ago(p.lastSeen)}` : `${STATE_WORD[state]} · ${ago(p.lastSeen)}`;
+    if (detail) detail.textContent = !p || !p.lastSeen ? (member.dataset.gateway ? member.dataset.subtitle : "didn't respond") : state === 'live' || state === 'active' ? `${p.project || STATE_WORD[state]} · ${ago(p.lastSeen)}` : `${STATE_WORD[state]} · ${ago(p.lastSeen)}`;
     member.setAttribute('aria-label', `${member.dataset.name}, ${STATE_WORD[state] || state}. View crew details`);
   });
   $('#crew-count').textContent = `${crewSize} crew · ${onCall} on the call`;
@@ -182,6 +192,7 @@ async function loadCrew() {
       name.prepend(dot);
       button.dataset.subtitle = agent.subtitle || 'Crew member';
       button.dataset.name = agent.name;
+      if (agent.gateway) button.dataset.gateway = '1';
       button.append(name, detail);
       button.addEventListener('click', () => openInspector(agent, data));
       fragment.append(button);
