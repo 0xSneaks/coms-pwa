@@ -176,3 +176,37 @@ test('ping log lights roster models that never post to the board', async () => {
   const old = buildPresence([], '', NOW, [], JSON.stringify({ agents: { glm: { lastSeen: '2026-10-20T20:00:00Z' } } }));
   assert.equal(old.agents.glm.state, 'away');
 });
+
+test('latest handoffs: current bracket format, filename time, author only', () => {
+  // Real lines from live BOARD.md, 2026-12-15 (trimmed summaries).
+  const board = `## 📬 Latest handoffs (newest first, keep last 10)
+- [codex] ai-coms · Board cleanup and filename migration · [handoff](handoffs/2026-12-15_1649_codex_ai-coms-board-repair.md)
+- [chatgpt → muse, betty, astra, codex, claude-code, claude, grok] ai-coms · **V2 THREAT MODEL REVIEW / SIGNED OFF 14:55 ET** — Claude Draft 0.1 reported, artifact UNKNOWN. [Handoff](handoffs/2026-12-15_1455_chatgpt_ai-coms-v2-threat-model-review.md)
+- [astra → muse, grok, sneaks] kalshi · **PROXY v1 KILL at trade 50 · Dec 15 14:17 ET** · Live OFF. [Evidence](handoffs/2026-12-15_1417_astra_kalshi-proxy-kill.md)
+- [astra → muse, grok] kalshi · older astra line, ignored · [Note](handoffs/2026-12-15_0947_astra_kalshi-proxy.md)
+- [muse] ai-coms · undated line with no handoff link, skipped
+
+## 🔒 Active claims
+`;
+  const l = parseLatest(board);
+  assert.equal(l.codex.at.toISOString(), '2026-12-15T21:49:00.000Z'); // 16:49 EST
+  assert.equal(l.codex.project, 'ai-coms');
+  assert.equal(l.codex.summary, 'Board cleanup and filename migration');
+  assert.equal(l.chatgpt.at.toISOString(), '2026-12-15T19:55:00.000Z'); // 14:55 EST
+  assert.match(l.chatgpt.summary, /V2 THREAT MODEL REVIEW/);
+  assert.ok(!l.chatgpt.summary.includes('Handoff'));
+  assert.equal(l.astra.at.toISOString(), '2026-12-15T19:17:00.000Z'); // newest astra wins
+  // Recipients are not authors: no presence fabricated for them.
+  assert.equal(l.claude, undefined);
+  assert.equal(l['claude-code'], undefined);
+  assert.equal(l.muse, undefined); // undated line skipped, recipient elsewhere
+});
+
+test('board activity: paperclip/opencode tags and handoff filename times', () => {
+  assert.equal(crewIdFor('claude-code (paperclip-vm)'), 'claude-code (paperclip-vm)');
+  const board = `- [claude-code (paperclip-vm)] ai-coms · check-in · [handoff](handoffs/2026-12-15_1600_paperclip_checkin.md)
+- [opencode → muse] bench · reply · [handoff](handoffs/2026-12-15_0930_opencode_bench.md)`;
+  const b = parseBoardActivity(board);
+  assert.equal(b['claude-code (paperclip-vm)'].at.toISOString(), '2026-12-15T21:00:00.000Z');
+  assert.equal(b.opencode.at.toISOString(), '2026-12-15T14:30:00.000Z'); // filename time, not noon
+});
