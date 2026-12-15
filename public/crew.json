@@ -265,6 +265,16 @@
       "subtitle": "Judge · via Muse",
       "activity": "unknown",
       "gateway": true
+    },
+    {
+      "id": "betty",
+      "role": "Betty — research/audit agent via relay (gateway identity)",
+      "sources": [
+        "AGENTS-ROSTER.md"
+      ],
+      "name": "Betty",
+      "subtitle": "Research · relay",
+      "activity": "unknown"
     }
   ]
 }
