@@ -104,7 +104,7 @@ function ago(iso) {
 
 function presenceDetail(id) {
   const p = presence[id];
-  if (!p) return 'Activity: unknown — no board posts or ping responses found yet. Status comes from the ai-coms board and Muse's !ping log.';
+  if (!p) return 'Activity: unknown — no board posts or ping responses found yet. Status comes from the ai-coms board and Muse ping log.';
   const bits = [`${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last seen ${ago(p.lastSeen)} ago` : ''}`];
   if (p.project) bits.push(`Working on: ${p.project}`);
   if (p.claim) bits.push(`Claim: ${p.claim}`);
