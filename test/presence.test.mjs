@@ -77,7 +77,8 @@ test('latest handoffs: newest line per agent wins, ~times parse', () => {
 test('state windows', () => {
   const at = (min) => new Date(NOW - min * 60e3);
   assert.equal(stateFor(at(10), false, NOW), 'live');
-  assert.equal(stateFor(at(60), false, NOW), 'active');
+  assert.equal(stateFor(at(60), false, NOW), 'live'); // green within the hour
+  assert.equal(stateFor(at(61), false, NOW), 'idle'); // amber after
   assert.equal(stateFor(at(600), true, NOW), 'active');
   assert.equal(stateFor(at(600), false, NOW), 'idle');
   assert.equal(stateFor(at(3000), false, NOW), 'away');
@@ -90,8 +91,8 @@ test('buildPresence merges filenames, latest lines and claims', () => {
   assert.equal(agents.claude.project, 'gta6ismogged');
   assert.equal(agents['claude-code'].state, 'live'); // claim started 23:20
   assert.match(agents['claude-code'].claim, /coms-pwa · presence API/);
-  assert.equal(agents['muse-blue'].state, 'active'); // 23:00 handoff
-  assert.equal(agents.muse.state, 'active');
+  assert.equal(agents['muse-blue'].state, 'live'); // 23:00 handoff, within the hour
+  assert.equal(agents.muse.state, 'live');
   assert.equal(agents.grok.state, 'away');
   assert.equal(agents.codex.claim, null); // stale claim dropped
   assert.equal(agents.codex.state, 'away');
@@ -118,10 +119,10 @@ test('handler: same-origin GET, cached, no token leak', async () => {
   const text = await res.text();
   assert.ok(!text.includes(ENV.GITHUB_TOKEN));
   assert.equal(JSON.parse(text).agents.claude.state, 'live');
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   const again = await handlePresence(req(), ENV, { ...deps, now: NOW + 5e3 });
   assert.equal(again.status, 200);
-  assert.equal(calls.length, 3, 'served from cache');
+  assert.equal(calls.length, 4, 'served from cache');
 });
 
 test('handler: refuses cross-site, wrong origin, non-GET, missing token', async () => {
@@ -157,4 +158,21 @@ test('board-wide + commit activity give honest ages to every crew id', () => {
   assert.equal(agents.beam.state, 'away'); // old, but honestly dated
   assert.ok(agents.beam.lastSeen);
   assert.equal(agents.beam.source, 'board');
+});
+
+test('ping log lights roster models that never post to the board', async () => {
+  const { parsePingLog } = await import('../lib/presence.mjs');
+  const log = JSON.stringify({ agents: {
+    glm: { lastSeen: '2026-11-02T04:20:00Z', project: '!ping', source: 'ping' },
+    bogus: { lastSeen: '2026-11-02T04:20:00Z' },
+    kimi: { lastSeen: 'not-a-date' }
+  } });
+  assert.deepEqual(Object.keys(parsePingLog(log)), ['glm']);
+  const body = buildPresence([], '', NOW, [], log);
+  assert.equal(body.agents.glm.state, 'live'); // 10 min ago
+  assert.equal(body.agents.glm.source, 'ping');
+  const stale = buildPresence([], '', NOW, [], JSON.stringify({ agents: { glm: { lastSeen: '2026-11-01T20:00:00Z' } } }));
+  assert.equal(stale.agents.glm.state, 'idle'); // amber, same day-ish
+  const old = buildPresence([], '', NOW, [], JSON.stringify({ agents: { glm: { lastSeen: '2026-10-20T20:00:00Z' } } }));
+  assert.equal(old.agents.glm.state, 'away');
 });

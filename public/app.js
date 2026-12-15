@@ -86,8 +86,8 @@ function botSVG(color, shade, pose, index, id) { // v5: old Grok Bot / Boiler Bo
 }
 
 /* --- Live presence: who's "on the call", from the public ai-coms board ---
-   Ring = posted in the last 15 min · green dot = active (3 h, or holding a
-   claim) · amber = idle today · grey = away. Data: GET /api/presence. */
+   Green = responded within the hour (board post or !ping) · amber = seen
+   today · grey = away. Holding a claim also counts active. Data: GET /api/presence. */
 let crewSize = 0;
 let presence = {};
 let presenceTimer = null;
@@ -104,8 +104,8 @@ function ago(iso) {
 
 function presenceDetail(id) {
   const p = presence[id];
-  if (!p) return 'Activity: unknown — no board posts found yet, so this seat has not responded on the board. Status comes from the ai-coms board.';
-  const bits = [`${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last post ${ago(p.lastSeen)} ago` : ''}`];
+  if (!p) return 'Activity: unknown — no board posts or ping responses found yet. Status comes from the ai-coms board and Muse's !ping log.';
+  const bits = [`${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last seen ${ago(p.lastSeen)} ago` : ''}`];
   if (p.project) bits.push(`Working on: ${p.project}`);
   if (p.claim) bits.push(`Claim: ${p.claim}`);
   if (p.summary) bits.push(`Latest: ${p.summary}`);
