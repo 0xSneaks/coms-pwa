@@ -43,7 +43,8 @@ const looks = {
   'seed': ['#a9c46b', '#71883e', 'garden'],
   'clef': ['#d4af6a', '#96762f', 'orb'],
   'clef-flash': ['#e3c98f', '#ab8c4c', 'orb'],
-  'jev': ['#8d9db5', '#57687f', 'paper']
+  'jev': ['#8d9db5', '#57687f', 'paper'],
+  'betty': ['#e58bb1', '#b04a7d', 'detective']
 };
 function botSVG(color, shade, pose, index, id) { // v5: old Grok Bot / Boiler Bot character restored, polish only
   const props = {
