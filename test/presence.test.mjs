@@ -103,6 +103,7 @@ function mockGitHub(calls) {
   return async (url, init) => {
     calls.push(url);
     assert.equal(init.headers.Authorization, `Bearer ${ENV.GITHUB_TOKEN}`);
+    if (url.includes('/git/trees/')) return Response.json({ tree: NAMES.map((name) => ({ path: `handoffs/${name}`, type: 'blob' })) });
     if (url.endsWith('/contents/handoffs')) return Response.json(NAMES.map((name) => ({ name, type: 'file' })));
     if (url.endsWith('/contents/BOARD.md')) return new Response(BOARD);
     if (url.includes('/commits')) return Response.json([{ commit: { message: 'muse: board thing', author: { date: '2026-11-02T04:20:00Z' } } }]);
@@ -209,4 +210,10 @@ test('board activity: paperclip/opencode tags and handoff filename times', () =>
   const b = parseBoardActivity(board);
   assert.equal(b['claude-code (paperclip-vm)'].at.toISOString(), '2026-12-15T21:00:00.000Z');
   assert.equal(b.opencode.at.toISOString(), '2026-12-15T14:30:00.000Z'); // filename time, not noon
+});
+
+test('betty is a crew id (relay seat, audit author)', () => {
+  assert.equal(crewIdFor('betty'), 'betty');
+  const b = buildPresence(['2026-12-15_1705_betty_coms-reset-independent-audit.md'], '', Date.parse('2026-12-15T22:30:00Z'));
+  assert.equal(b.agents.betty.lastSeen, '2026-12-15T22:05:00.000Z');
 });
