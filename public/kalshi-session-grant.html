@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#b9ebe6">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./shell.css">
+  <title>Session grant · AI COMS</title>
+  <style>
+    .kg{max-width:560px;margin:auto;padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}
+    .kg a{color:#3d625a;font-size:14px;font-weight:700;text-decoration:none}
+    .kg-card{margin-top:14px;border:2px solid #658481;border-radius:26px;background:linear-gradient(165deg,#fff8db,#ead5b5);box-shadow:inset 0 3px #fffdf4,0 7px 0 #a7a18e;padding:20px}
+    .kg-card h1{font-size:22px}
+    .kg label{display:block;font-size:14px;font-weight:700;color:#3f5653;margin:14px 0 4px}
+    .kg input{width:100%;min-height:48px;border:2px solid #658481;border-radius:12px;padding:8px 12px;font-size:17px;background:#fffdf4}
+    .kg-go{width:100%;min-height:64px;margin-top:18px;border:2px solid #3d5955;border-radius:16px;background:#ffe08a;box-shadow:0 5px 0 #546661;font-size:18px;font-weight:900}
+    .kg-go:disabled{opacity:.5}
+    .kg-state{min-height:22px;margin:14px 0 0;font-size:14px;font-weight:700;color:#2f5a50;text-align:center;overflow-wrap:anywhere}
+    .kg-warn{font-size:13px;color:#7a3b2e;margin-top:10px}
+  </style>
+</head>
+<body>
+  <main class="kg">
+    <a href="./">← AI COMS</a>
+    <section class="kg-card">
+      <h1>Kalshi session / schedule grant</h1>
+      <p class="kg-warn">Real money. You pick every amount and the window. Face ID signs exactly this grant, once. Muse can trade inside it without per-trade Face ID until it expires. STOP still freezes everything.</p>
+      <label>Session cap — total $ Muse may commit</label>
+      <input id="kg-session" inputmode="decimal" placeholder="e.g. 25.00">
+      <label>Max per order $</label>
+      <input id="kg-order" inputmode="decimal" placeholder="e.g. 10.00">
+      <label>Start (leave blank = now)</label>
+      <input id="kg-start" type="datetime-local">
+      <label>End</label>
+      <input id="kg-end" type="datetime-local">
+      <label>Trailing stop: arm at +% profit (blank = none)</label>
+      <input id="kg-arm" inputmode="decimal" placeholder="e.g. 50">
+      <label>Trailing stop: pullback ¢ from peak</label>
+      <input id="kg-pull" inputmode="decimal" placeholder="e.g. 10">
+      <button class="kg-go" id="kg-go">Face ID · sign grant</button>
+      <p class="kg-state" id="kg-state" role="status"></p>
+    </section>
+  </main>
+  <script src="./kalshi-session-grant.js" defer></script>
+</body>
+</html>
