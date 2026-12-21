@@ -24,12 +24,8 @@
     <section class="observation-window" aria-labelledby="room-title">
       <div class="bay-header"><span class="bay-label" id="room-title">THE CREW ROOM</span><span id="crew-count">Reading roster…</span></div>
       <div class="branch-tabs" role="tablist" aria-label="Crew Room branches"><button class="branch-tab" id="tab-room" role="tab" aria-selected="true">Room</button><button class="branch-tab" id="tab-mission" role="tab" aria-selected="false">Mission Table</button></div>
-      <div class="mission" id="mission" hidden>
-        <div class="lane"><h3>P0 · RUNNING</h3><ul><li>Crew Room polish + broadcast proof</li><li>Paper scalp desk</li></ul></div>
-        <div class="lane"><h3>P1 · YOUR CALL</h3><ul><li>Sneaky Alpha iOS clone ship</li><li>Experiential $20</li><li>Crew Room deploy</li></ul></div>
-        <div class="lane"><h3>P2 · CREW OWES</h3><ul><li>Codex / Claude designs + verdicts</li><li>Roll call receipts</li></ul></div>
-        <div class="lane"><h3>P3 · TRACK</h3><ul><li>Lease $3,000–$4,000 by February</li><li>GreenPath before Dec 16</li><li>Weekly audit Sun 8 PM</li></ul></div>
-      </div>
+      <div id="activity" role="status">Checking activity…</div>
+      <div class="mission" id="mission" hidden></div>
       <div class="room" id="world">
         <div class="room-architecture" aria-hidden="true">
           <svg viewBox="0 0 640 980" preserveAspectRatio="xMidYMid slice" focusable="false">
@@ -101,7 +97,7 @@
         <div class="room-floor" aria-hidden="true"></div><div class="room-sticker" aria-hidden="true">BE NICE<br>MAKE COOL STUFF <span>♡</span></div>
       </div>
       <div class="glass" aria-hidden="true"><span class="reflection reflection-one"></span><span class="reflection reflection-two"></span></div>
-      <div class="window-rail"><span class="receipt-legend" title="Presence comes from real board posts only"><i class="lg live"></i>live <i class="lg active"></i>active <i class="lg idle"></i>idle <i class="lg away"></i>away</span><span class="rail-actions"><a class="motion-button rollcall-link" href="./rollcall.html">✓ Roll call</a><button class="motion-button status-link" id="status-open">🔒 Crew status</button><button class="motion-button" id="theme-toggle" aria-pressed="false">☾ Night</button><button class="motion-button" id="motion-toggle" aria-pressed="false">Pause motion</button></span></div>
+      <div class="window-rail"><span class="receipt-legend">Activity history</span><span class="rail-actions"><a class="motion-button rollcall-link" href="./rollcall.html">✓ Roll call</a><button class="motion-button status-link" id="status-open">🔒 Crew status</button><button class="motion-button" id="theme-toggle" aria-pressed="false">☾ Night</button><button class="motion-button" id="motion-toggle" aria-pressed="false">Pause motion</button></span></div>
     </section>
     <section class="console" aria-labelledby="console-title">
       <div class="console-topline"><h2 id="console-title">Your seat, Sneaks.</h2><span class="connection-state" id="connection-state">Orders to your crew</span></div>
@@ -135,10 +131,10 @@
   </dialog>
   <dialog id="crew-dialog" class="inspector" aria-labelledby="crew-title">
     <div class="sheet-grab" aria-hidden="true"></div>
-    <div class="dialog-heading"><h2 id="crew-title">Crew member</h2><span id="crew-state" class="state-pill">away</span><button class="close-dialog" aria-label="Close crew details">×</button></div>
+    <div class="dialog-heading"><h2 id="crew-title">Crew member</h2><span id="crew-state" class="state-pill">Unknown</span><button class="close-dialog" aria-label="Close crew details">×</button></div>
     <p id="crew-role"></p>
     <dl class="inspector-rows">
-      <div><dt>Last seen</dt><dd id="crew-lastseen">—</dd></div>
+      <div><dt>Last record</dt><dd id="crew-lastseen">—</dd></div>
       <div><dt>Claim / task</dt><dd id="crew-claim">—</dd></div>
       <div><dt>Blocker</dt><dd id="crew-blocker">—</dd></div>
       <div><dt>Latest</dt><dd id="crew-latest">—</dd></div>
@@ -163,3 +159,4 @@
   <script type="module" src="./status.js"></script>
 </body>
 </html>
+
