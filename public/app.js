@@ -86,80 +86,88 @@ function botSVG(color, shade, pose, index, id) { // v5: old Grok Bot / Boiler Bo
   </svg>`;
 }
 
-/* --- Live presence: who's "on the call", from the public ai-coms board ---
-   Green = responded within the hour (board post or !ping) · amber = seen
-   today · grey = away. Holding a claim also counts active. Data: GET /api/presence. */
+// Board events are historical evidence. No call or delivery telemetry is available.
 let crewSize = 0;
 let presence = {};
-let presenceTimer = null;
-const STATE_WORD = { live: 'on the mic', active: 'active', idle: 'idle today', away: 'away' };
+let snapshot = 0;
+let failed = false;
+let presenceTimer;
+let sequence = 0;
 
-function ago(iso) {
-  if (!iso) return '';
-  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60e3));
-  if (m < 1) return 'now';
-  if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`;
+function stale() {
+  return failed || !snapshot || Date.now() - snapshot > 90000;
 }
 
-function presenceDetail(id) {
-  const p = presence[id];
-  if (!p) return 'Activity: unknown — no board posts or ping responses found yet. Status comes from the ai-coms board and Muse ping log.';
-  const bits = [`${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last seen ${ago(p.lastSeen)} ago` : ''}`];
-  if (p.project) bits.push(`Working on: ${p.project}`);
-  if (p.claim) bits.push(`Claim: ${p.claim}`);
-  if (p.summary) bits.push(`Latest: ${p.summary}`);
-  if (p.source) bits.push(`Verified from: ${p.source}`);
-  return bits.join('\n');
+function evidence(p) {
+  const time = Date.parse(p?.lastSeen);
+  if (!Number.isFinite(time) || time > Date.now()) return { time: 0, label: 'Unknown' };
+  const minutes = Math.floor((Date.now() - time) / 60000);
+  const age = minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm ago'
+    : minutes < 1440 ? Math.floor(minutes / 60) + 'h ago' : Math.floor(minutes / 1440) + 'd ago';
+  return { time, label: (p.source || 'Record') + ' · ' + age };
 }
 
 function paintPresence() {
-  let onCall = 0;
-  members().forEach((member) => {
-    const id = member.dataset.agent;
-    const p = presence[id];
-    const state = p ? p.state : 'away';
-    if (state === 'live' || state === 'active') onCall += 1;
-    member.dataset.presence = state;
-    const detail = member.querySelector('.crew-detail');
-    if (detail) detail.textContent = !p || !p.lastSeen ? (member.dataset.gateway ? member.dataset.subtitle : "didn't respond") : state === 'live' || state === 'active' ? `${p.project || STATE_WORD[state]} · ${ago(p.lastSeen)}` : `${STATE_WORD[state]} · ${ago(p.lastSeen)}`;
-    member.setAttribute('aria-label', `${member.dataset.name}, ${STATE_WORD[state] || state}. View crew details`);
-  });
-  $('#crew-count').textContent = `${crewSize} crew · ${onCall} on the call`;
-  paintSignalPulse();
-}
-
-// Signal pulse travelling between the two most-recent verified crew (HQ layer).
-function paintSignalPulse() {
-  const room = $('#world'); const pulse = $('#signal-pulse');
-  if (!room || !pulse) return;
-  const live = members()
-    .filter((m) => ['live', 'active'].includes(m.dataset.presence))
-    .sort((a, b) => Date.parse(presence[b.dataset.agent]?.lastSeen || 0) - Date.parse(presence[a.dataset.agent]?.lastSeen || 0))
-    .slice(0, 2);
-  if (live.length < 2) { pulse.hidden = true; return; }
-  const r = room.getBoundingClientRect();
-  const center = (el) => { const b = el.querySelector('svg').getBoundingClientRect(); return [b.left + b.width / 2 - r.left, b.top + b.height / 3 - r.top]; };
-  const [x1, y1] = center(live[0]); const [x2, y2] = center(live[1]);
-  pulse.hidden = false;
-  pulse.style.left = `${x1}px`; pulse.style.top = `${y1}px`;
-  pulse.style.width = `${Math.hypot(x2 - x1, y2 - y1)}px`;
-  pulse.style.transform = `rotate(${Math.atan2(y2 - y1, x2 - x1)}rad)`;
+  const rows = members().map(member => {
+    const p = presence[member.dataset.agent];
+    const { time, label } = evidence(p);
+    const name = member.dataset.name;
+    const recent = time > Date.now() - 3600000;
+    member.dataset.presence = stale() ? 'unknown' : recent ? 'recent' : time ? 'history' : 'unknown';
+    member.querySelector('.crew-detail').textContent = label;
+    member.setAttribute('aria-label', name + ', ' + label + '. View crew details');
+    return { name, p, time, label, recent };
+  }).sort((a,b) => b.time - a.time);
+  const claims = rows.filter(r => r.p?.claim);
+  const stamp = snapshot ? new Date(snapshot).toLocaleString() : '';
+  const status = snapshot ? (stale() ? 'Stale snapshot · ' : 'Snapshot · ') + stamp
+    : failed ? 'Feed unavailable' : 'Checking activity…';
+  $('#crew-count').textContent = crewSize + ' on roster';
+  $('#roster-date').textContent = status;
+  $('#activity').textContent = (stale() ? '' : rows.filter(r => r.recent).length + ' with records in 1h · '
+    + claims.length + ' with claims · ' + rows.filter(r => !r.time).length + ' unknown\n') + status;
+  const mission = $('#mission');
+  mission.replaceChildren();
+  function lane(title, items) {
+    const section = document.createElement('section');
+    section.className = 'lane';
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    const list = document.createElement('ul');
+    for (const text of items.length ? items : ['No records available']) {
+      const li = document.createElement('li');
+      li.textContent = text;
+      list.append(li);
+    }
+    section.append(heading, list);
+    mission.append(section);
+  }
+  lane('Recorded claims', claims.map(r => r.name + ' · ' + r.p.claim));
+  lane('Last record per agent', rows.filter(r => r.time).map(r =>
+    [r.name, r.p.project, r.label].filter(Boolean).join(' · ')));
+  if ($('#crew-dialog').open && inspectorAgent) paintInspector(inspectorAgent);
 }
 
 async function refreshPresence() {
   if (document.visibilityState === 'hidden') return;
+  const request = ++sequence;
+  paintPresence();
   try {
-    const response = await fetch('./api/presence', { headers: { Accept: 'application/json' } });
-    if (!response.ok) throw new Error(String(response.status));
+    const response = await fetch('./api/presence', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error('Feed unavailable');
     const data = await response.json();
-    if (data && typeof data.agents === 'object') {
-      presence = data.agents; paintPresence();
-      const at = data.generatedAt ? new Date(data.generatedAt) : new Date();
-      $('#roster-date').textContent = `Live presence · updated ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
-    }
-  } catch { /* offline or not set up: keep the last picture */ }
+    if (request !== sequence) return;
+    const at = Date.parse(data.generatedAt);
+    if (!at || at < snapshot || at > Date.now() + 60000 || !data.agents ||
+        typeof data.agents !== 'object' || Array.isArray(data.agents)) throw new Error('Invalid snapshot');
+    presence = data.agents;
+    snapshot = at;
+    failed = false;
+  } catch {
+    if (request !== sequence) return;
+    failed = true;
+  }
+  paintPresence();
 }
 
 function startPresence() {
@@ -199,10 +207,10 @@ async function loadCrew() {
       fragment.append(button);
     });
     crew.replaceChildren(fragment);
-    $('#crew-count').textContent = `${data.agents.length} crew · checking live…`;
+    $('#crew-count').textContent = `${data.agents.length} crew · checking records…`;
     crewSize = data.agents.length;
     startPresence();
-    $('#roster-date').textContent = `Roster ${new Date(data.syncedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · checking live…`;
+    $('#roster-date').textContent = `Roster ${new Date(data.syncedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · checking records…`;
   } catch (error) {
     $('#crew-count').textContent = 'Roster unavailable';
     message('Could not load the crew. Reconnect and reload.');
@@ -212,27 +220,28 @@ async function loadCrew() {
 
 /* --- Tap-a-bot inspector (consensus BUILD): real board data only.
    Drafts never send from this sheet; send goes through the existing
-   command dialog + Face ID gate. Away = didn't respond, said plainly. */
+   command dialog + Face ID gate. Keep claims separate from last activity. */
 let inspectorAgent = null;
 function openInspector(agent, data) {
   inspectorAgent = agent;
-  const p = presence[agent.id];
-  const state = p ? p.state : 'away';
-  $('#crew-title').textContent = agent.name;
-  const pill = $('#crew-state');
-  pill.textContent = p ? (STATE_WORD[state] || state) : "didn't respond";
-  pill.dataset.state = state;
+  paintInspector(agent);
   $('#crew-role').textContent = agent.role;
-  $('#crew-lastseen').textContent = p && p.lastSeen ? `${ago(p.lastSeen)} ago` : 'No board posts found';
-  $('#crew-claim').textContent = (p && (p.claim || p.project)) || 'No claim on the board';
-  $('#crew-blocker').textContent = (p && p.blocker) || (p ? 'No blocker on the board' : "Hasn't responded on the board yet");
-  $('#crew-latest').textContent = (p && p.summary) || '—';
-  $('#crew-status').textContent = presenceDetail(agent.id);
   $('#crew-source').textContent = `Listed in ${agent.sources.join(' and ')}. Roster snapshot: ${new Date(data.syncedAt).toLocaleString()}.`;
   $('#crew-draft-name').textContent = agent.name;
   $('#crew-draft').value = '';
   $('#crew-draft-status').textContent = '';
   showDialog('#crew-dialog');
+}
+function paintInspector(agent) {
+  const p = presence[agent.id];
+  const { time, label } = evidence(p);
+  $('#crew-title').textContent = agent.name;
+  $('#crew-state').textContent = stale() ? (snapshot ? 'Stale' : 'Unknown') : label;
+  $('#crew-lastseen').textContent = time ? new Date(time).toLocaleString() : 'Unknown';
+  $('#crew-claim').textContent = p?.claim || 'No claim recorded';
+  $('#crew-blocker').textContent = p?.blocker || 'Unknown';
+  $('#crew-latest').textContent = p?.summary || '—';
+  $('#crew-status').textContent = [label, p?.project, $('#roster-date').textContent].filter(Boolean).join(' · ');
 }
 function inspectorDraftText() {
   const text = $('#crew-draft').value.trim();
@@ -859,3 +868,4 @@ function showBranch(mission) {
 }
 tabRoom?.addEventListener('click', () => showBranch(false));
 tabMission?.addEventListener('click', () => showBranch(true));
+
