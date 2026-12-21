@@ -545,6 +545,7 @@ dialog.inspector .dialog-actions{display:flex;gap:9px;margin-top:12px;flex-wrap:
 .branch-tab{flex:1;padding:8px;border-radius:10px;border:1.5px solid #e8b98a;background:#fff8e6;font-weight:700;cursor:pointer}
 .branch-tab[aria-selected="true"]{background:#ffda65}
 .mission{padding:10px;display:grid;gap:8px}
+.mission-note{margin:0;font-size:12px;opacity:.75}
 .mission[hidden]{display:none}
 .lane{border-radius:12px;padding:8px 10px;background:#fff8e6cc;border:1px solid #e8b98a}
 .lane h3{margin:0 0 4px;font-size:13px;letter-spacing:.08em}

@@ -128,6 +128,44 @@ function paintPresence() {
   });
   $('#crew-count').textContent = `${crewSize} crew · ${onCall} on the call`;
   paintSignalPulse();
+  paintMission();
+}
+
+// Mission Table: who is doing what right now, rendered from the same live
+// /api/presence data as the room (board claims, latest handoffs, ping log).
+// Buckets are honest: live/active = on it now, idle = seen today, anything
+// else = no current signal, with the real last-seen age or "no signal".
+function paintMission() {
+  const nowList = document.querySelector('#mission-now');
+  if (!nowList) return;
+  const todayList = document.querySelector('#mission-today');
+  const awayList = document.querySelector('#mission-away');
+  const rows = { now: [], today: [], away: [] };
+  const sorted = members().slice().sort((a, b) =>
+    Date.parse(presence[b.dataset.agent]?.lastSeen || 0) - Date.parse(presence[a.dataset.agent]?.lastSeen || 0));
+  for (const member of sorted) {
+    const id = member.dataset.agent;
+    const name = member.dataset.name || id;
+    const p = presence[id];
+    const li = document.createElement('li');
+    if (p && (p.state === 'live' || p.state === 'active')) {
+      li.textContent = `${name} — ${p.claim || p.project || 'active'}${p.lastSeen ? ` · ${ago(p.lastSeen)}` : ''}`;
+      rows.now.push(li);
+    } else if (p && p.state === 'idle') {
+      li.textContent = `${name} — ${p.project || 'seen today'}${p.lastSeen ? ` · ${ago(p.lastSeen)}` : ''}`;
+      rows.today.push(li);
+    } else {
+      li.textContent = p && p.lastSeen ? `${name} — last signal ${ago(p.lastSeen)} ago` : `${name} — no signal`;
+      rows.away.push(li);
+    }
+  }
+  const fill = (el, items, empty) => {
+    if (!el) return;
+    el.replaceChildren(...(items.length ? items : [Object.assign(document.createElement('li'), { textContent: empty })]));
+  };
+  fill(nowList, rows.now, 'Nobody on a live signal right now');
+  fill(todayList, rows.today, '—');
+  fill(awayList, rows.away, '—');
 }
 
 // Signal pulse travelling between the two most-recent verified crew (HQ layer).
