@@ -4,6 +4,7 @@ export const BOARD_URL = 'https://github.com/0xSneaks/ai-coms/blob/main/BOARD.md
 export function composeCommand(kind, input = '') {
   const text = input.trim();
   const prelude = `First: read 0xSneaks/ai-coms/BOARD.md, RULE.md, the relevant projects/<project>.md and your inbox. Preserve other agents' claims. Label findings VERIFIED / INTENT / INFERENCE / UNKNOWN. Never include secrets.\nBoard: ${BOARD_URL}`;
+  if (kind === 'message') return text;
   if (kind === 'check') return `CHECK COMS${text ? `\n\nFocus:\n${text}` : ''}\n\nReport the latest handoff, current owners, blockers and the exact next step.\n\n${prelude}`;
   // Each agent answers by appending its own "✓ check" to this order's board
   // line; Crew status reads those marks (lib/status.mjs parseRollCall).
