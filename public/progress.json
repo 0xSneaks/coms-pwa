@@ -1,0 +1,75 @@
+{
+  "generatedAt": "2026-12-21T00:59:44.526Z",
+  "boardSha": "e6eceba4e36341d3e16e16b1177feceddf3c4974",
+  "closeout": {
+    "open": 153,
+    "done": 45,
+    "total": 198,
+    "pct": 23,
+    "note": "Counted from BOARD.md · OPEN / · DONE markers in Requests + Blockers sections"
+  },
+  "tasks": [
+    {
+      "name": "Board close-out (fleet plan, 25 clusters)",
+      "owner": "Muse + crew",
+      "status": "Running — K25 triage + admin lanes in flight",
+      "progress": {
+        "done": 1,
+        "total": 25,
+        "label": "clusters closed (K1)"
+      }
+    },
+    {
+      "name": "AI COMS accuracy pass",
+      "owner": "Muse",
+      "status": "Running — claims + requests being corrected against evidence tonight",
+      "progress": null
+    },
+    {
+      "name": "Crew Room presence + Mission Table fix",
+      "owner": "Muse",
+      "status": "Shipped Dec 20 — live presence signals + live Mission Table + this bar",
+      "progress": null
+    },
+    {
+      "name": "Crew Room accuracy review (isolated patch)",
+      "owner": "Codex",
+      "status": "Claimed 2026-12-20 19:54 ET — patch + handoff pending",
+      "progress": null
+    },
+    {
+      "name": "aaa221_clone gauntlet (paper)",
+      "owner": "Blue / Muse",
+      "status": "Running under watchdog — Gate A judges at 100 settled",
+      "progress": {
+        "done": 30,
+        "total": 100,
+        "label": "settled windows to Gate A"
+      }
+    },
+    {
+      "name": "Kalshi paper — momentum_accel_band wrapper test",
+      "owner": "Muse",
+      "status": "Running on paper — verdict at 100+ settled (headline + ex-top-3)",
+      "progress": null
+    },
+    {
+      "name": "Lightcone update packet",
+      "owner": "Claude (review)",
+      "status": "Awaiting Claude APPROVED on packet baab7dcd… since Dec 19",
+      "progress": null
+    },
+    {
+      "name": "Eluxir / TMK Monday check",
+      "owner": "Muse",
+      "status": "Scheduled Mon Dec 21 19:32 ET — look-only deal hunt + price verify",
+      "progress": null
+    },
+    {
+      "name": "Crew Desk Live — wire scoreboard into live build",
+      "owner": "Muse",
+      "status": "Scoreboard approved Dec 20 — wiring awaits owner go",
+      "progress": null
+    }
+  ]
+}

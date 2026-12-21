@@ -546,6 +546,13 @@ dialog.inspector .dialog-actions{display:flex;gap:9px;margin-top:12px;flex-wrap:
 .branch-tab[aria-selected="true"]{background:#ffda65}
 .mission{padding:10px;display:grid;gap:8px}
 .mission-note{margin:0;font-size:12px;opacity:.75}
+.progress-track{height:14px;border-radius:7px;background:#00000022;overflow:hidden;margin:4px 0}
+.progress-fill{height:100%;border-radius:7px;background:linear-gradient(90deg,#57b25e,#8fd07a);transition:width .6s ease}
+.progress-line{margin:2px 0 6px;font-size:13px;font-weight:600}
+#progress-tasks{margin:0;padding-left:16px;font-size:13px;display:grid;gap:6px}
+.mini-track{display:inline-block;vertical-align:middle;width:110px;height:8px;border-radius:4px;background:#00000022;overflow:hidden}
+.mini-fill{display:block;height:100%;background:#57b25e;border-radius:4px}
+.mini-label{font-size:12px;opacity:.8}
 .mission[hidden]{display:none}
 .lane{border-radius:12px;padding:8px 10px;background:#fff8e6cc;border:1px solid #e8b98a}
 .lane h3{margin:0 0 4px;font-size:13px;letter-spacing:.08em}

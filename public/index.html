@@ -26,6 +26,12 @@
       <div class="branch-tabs" role="tablist" aria-label="Crew Room branches"><button class="branch-tab" id="tab-room" role="tab" aria-selected="true">Room</button><button class="branch-tab" id="tab-mission" role="tab" aria-selected="false">Mission Table</button></div>
       <div class="mission" id="mission" hidden>
         <p class="mission-note" id="mission-note">Live from the ai-coms board — who is on what, from real claims, handoffs and ping responses. Nothing here is typed by hand.</p>
+        <div class="lane progress-lane" id="progress-lane">
+          <h3>BOARD CLOSE-OUT</h3>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+          <p class="progress-line" id="progress-line">Loading board counts…</p>
+          <ul id="progress-tasks"></ul>
+        </div>
         <div class="lane"><h3>ON IT NOW</h3><ul id="mission-now"><li>Loading the live board…</li></ul></div>
         <div class="lane"><h3>SEEN TODAY</h3><ul id="mission-today"><li>—</li></ul></div>
         <div class="lane"><h3>NO CURRENT SIGNAL</h3><ul id="mission-away"><li>—</li></ul></div>
