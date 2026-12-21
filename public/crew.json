@@ -126,17 +126,6 @@
       "activity": "unknown"
     },
     {
-      "id": "grok-bot",
-      "role": "Grok Bot — Sneaks's Grok Bot desktop app agent (NOT `grok` on X)",
-      "sources": [
-        "AGENTS-ROSTER.md",
-        "ROLLCALL.md"
-      ],
-      "name": "Grok Bot",
-      "subtitle": "Desktop app",
-      "activity": "unknown"
-    },
-    {
       "id": "glm",
       "role": "GLM models",
       "sources": [
