@@ -605,3 +605,10 @@ html[data-theme="night"] .brand-mark::after{
 }
 @keyframes chrome-shine{0%,55%{transform:translateX(-55%)}85%,100%{transform:translateX(55%)}}
 @media (prefers-reduced-motion:reduce){html[data-theme="night"] .brand-mark::after{animation:none;transform:translateX(0);opacity:.55}}
+
+/* --- Stale presence (ported from Codex PR #14): a failed or >90s-old
+   snapshot must LOOK stale, never pass as the live picture --- */
+.crew-member[data-presence="stale"] .presence-dot{background:#c2452d;box-shadow:0 0 0 1.5px #fffbe8,0 0 0 3.5px #c2452d55}
+.crew-member[data-presence="stale"] svg{opacity:.6;filter:grayscale(.45)}
+.crew-member[data-presence="stale"] .crew-detail{color:#b03a24;font-weight:750}
+.state-pill[data-state="stale"]{background:#fbe3da;color:#93321d;border-color:#c2452d}

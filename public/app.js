@@ -103,10 +103,37 @@ function ago(iso) {
   return h < 48 ? `${h}h` : `${Math.round(h / 24)}d`;
 }
 
+/* --- Snapshot honesty (ported from Codex PR #14, owner-approved 2026-12-20):
+   a failed refresh or a snapshot older than 90s marks presence STALE on
+   screen instead of silently keeping the last picture; future or
+   out-of-order snapshots are rejected; a lastSeen in the future reads
+   "Unknown", never "now". --- */
+let presenceSnapshot = 0; // ms epoch of the last accepted snapshot
+let presenceFailed = false;
+let presenceSeq = 0;
+const PRESENCE_STALE_MS = 90e3;
+
+function presenceStale() {
+  return presenceFailed || !presenceSnapshot || Date.now() - presenceSnapshot > PRESENCE_STALE_MS;
+}
+
+// Source + age evidence for one member. A missing, unreadable or future
+// lastSeen is Unknown — never dressed up as a fresh signal.
+function evidence(p) {
+  const time = p && p.lastSeen ? Date.parse(p.lastSeen) : NaN;
+  if (!Number.isFinite(time) || time > Date.now()) return { time: 0, label: 'Unknown' };
+  const age = ago(p.lastSeen);
+  return { time, label: `${p.source || 'board'} · ${age === 'now' ? 'now' : `${age} ago`}` };
+}
+
 function presenceDetail(id) {
   const p = presence[id];
   if (!p) return 'Activity: unknown — no board posts or ping responses found yet. Status comes from the ai-coms board and Muse ping log.';
-  const bits = [`${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last seen ${ago(p.lastSeen)} ago` : ''}`];
+  const ev = evidence(p);
+  const bits = [p.lastSeen && !ev.time
+    ? 'Unknown — the recorded signal time is unreadable or in the future'
+    : `${STATE_WORD[p.state] || p.state}${p.lastSeen ? ` · last seen ${ago(p.lastSeen)} ago` : ''}`];
+  if (presenceStale()) bits.push('Presence snapshot is STALE — treat the above as history, not live status');
   if (p.project) bits.push(`Working on: ${p.project}`);
   if (p.claim) bits.push(`Claim: ${p.claim}`);
   if (p.summary) bits.push(`Latest: ${p.summary}`);
@@ -115,27 +142,44 @@ function presenceDetail(id) {
 }
 
 function paintPresence() {
+  const staleNow = presenceStale();
   let onCall = 0;
   members().forEach((member) => {
     const id = member.dataset.agent;
     const p = presence[id];
-    const state = p ? p.state : 'away';
-    if (state === 'live' || state === 'active') onCall += 1;
-    member.dataset.presence = state;
+    const ev = evidence(p);
+    let state = p ? p.state : 'away';
+    // A future/unreadable signal time proves nothing: never counts as live.
+    if (p && p.lastSeen && !ev.time) state = 'away';
+    if (!staleNow && (state === 'live' || state === 'active')) onCall += 1;
+    member.dataset.presence = staleNow ? 'stale' : state;
     const detail = member.querySelector('.crew-detail');
-    if (detail) detail.textContent = !p || !p.lastSeen ? (member.dataset.gateway ? member.dataset.subtitle : "didn't respond") : state === 'live' || state === 'active' ? `${p.project || STATE_WORD[state]} · ${ago(p.lastSeen)}` : `${STATE_WORD[state]} · ${ago(p.lastSeen)}`;
-    member.setAttribute('aria-label', `${member.dataset.name}, ${STATE_WORD[state] || state}. View crew details`);
+    if (detail) {
+      if (!p || !p.lastSeen) detail.textContent = member.dataset.gateway ? member.dataset.subtitle : "didn't respond";
+      else if (!ev.time) detail.textContent = 'Unknown';
+      else if (!staleNow && (p.state === 'live' || p.state === 'active')) detail.textContent = `${p.project || STATE_WORD[p.state]} · ${ev.label}`;
+      else detail.textContent = `${staleNow ? 'stale · ' : ''}${STATE_WORD[p.state] || p.state} · ${ev.label}`;
+    }
+    member.setAttribute('aria-label', `${member.dataset.name}, ${staleNow ? 'presence stale' : STATE_WORD[state] || state}. View crew details`);
   });
-  $('#crew-count').textContent = `${crewSize} crew · ${onCall} on the call`;
+  $('#crew-count').textContent = staleNow
+    ? `${crewSize} crew · presence STALE`
+    : `${crewSize} crew · ${onCall} on the call`;
+  const stamp = $('#roster-date');
+  if (stamp && (presenceSnapshot || presenceFailed)) {
+    stamp.textContent = presenceSnapshot
+      ? `${staleNow ? 'Presence STALE · last updated' : 'Live presence · updated'} ${new Date(presenceSnapshot).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+      : 'Presence feed unavailable — no live status';
+  }
   paintSignalPulse();
-  paintMission();
+  paintMission(staleNow);
 }
 
 // Mission Table: who is doing what right now, rendered from the same live
 // /api/presence data as the room (board claims, latest handoffs, ping log).
 // Buckets are honest: live/active = on it now, idle = seen today, anything
 // else = no current signal, with the real last-seen age or "no signal".
-function paintMission() {
+function paintMission(staleNow = presenceStale()) {
   const nowList = document.querySelector('#mission-now');
   if (!nowList) return;
   const todayList = document.querySelector('#mission-today');
@@ -147,15 +191,18 @@ function paintMission() {
     const id = member.dataset.agent;
     const name = member.dataset.name || id;
     const p = presence[id];
+    const ev = evidence(p);
     const li = document.createElement('li');
-    if (p && (p.state === 'live' || p.state === 'active')) {
-      li.textContent = `${name} — ${p.claim || p.project || 'active'}${p.lastSeen ? ` · ${ago(p.lastSeen)}` : ''}`;
+    // A stale snapshot promotes nobody to "on it now": live rows fall back
+    // to the seen-today lane until a fresh snapshot lands.
+    if (p && !staleNow && ev.time && (p.state === 'live' || p.state === 'active')) {
+      li.textContent = `${name} — ${p.claim || p.project || 'active'} · ${ev.label}`;
       rows.now.push(li);
-    } else if (p && p.state === 'idle') {
-      li.textContent = `${name} — ${p.project || 'seen today'}${p.lastSeen ? ` · ${ago(p.lastSeen)}` : ''}`;
+    } else if (p && (p.state === 'idle' || p.state === 'live' || p.state === 'active') && ev.time) {
+      li.textContent = `${name} — ${p.project || 'seen today'} · ${ev.label}`;
       rows.today.push(li);
     } else {
-      li.textContent = p && p.lastSeen ? `${name} — last signal ${ago(p.lastSeen)} ago` : `${name} — no signal`;
+      li.textContent = p && p.lastSeen && ev.time ? `${name} — last signal ${ago(p.lastSeen)} ago · ${p.source || 'board'}` : `${name} — no signal`;
       rows.away.push(li);
     }
   }
@@ -228,16 +275,31 @@ async function refreshProgress() {
 
 async function refreshPresence() {
   if (document.visibilityState === 'hidden') return;
+  const seq = ++presenceSeq;
+  const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 12000) : null;
   try {
-    const response = await fetch('./api/presence', { headers: { Accept: 'application/json' } });
+    const response = await fetch('./api/presence', { cache: 'no-store', signal: ctl ? ctl.signal : undefined, headers: { Accept: 'application/json' } });
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
-    if (data && typeof data.agents === 'object') {
-      presence = data.agents; paintPresence();
-      const at = data.generatedAt ? new Date(data.generatedAt) : new Date();
-      $('#roster-date').textContent = `Live presence · updated ${at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    if (seq !== presenceSeq) return; // a newer refresh already won the race
+    const at = data && data.generatedAt ? Date.parse(data.generatedAt) : NaN;
+    // Reject future or out-of-order snapshots and malformed payloads: a bad
+    // snapshot marks the feed failed (STALE on screen), never silently shown.
+    if (!Number.isFinite(at) || at > Date.now() + 60e3 || (presenceSnapshot && at < presenceSnapshot)
+      || !data || typeof data.agents !== 'object' || data.agents === null || Array.isArray(data.agents)) {
+      throw new Error('invalid presence snapshot');
     }
-  } catch { /* offline or not set up: keep the last picture */ }
+    presence = data.agents;
+    presenceSnapshot = at;
+    presenceFailed = false;
+  } catch {
+    if (seq !== presenceSeq) return;
+    presenceFailed = true;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  paintPresence();
 }
 
 function startPresence() {
@@ -297,12 +359,13 @@ function openInspector(agent, data) {
   inspectorAgent = agent;
   const p = presence[agent.id];
   const state = p ? p.state : 'away';
+  const ev = evidence(p);
   $('#crew-title').textContent = agent.name;
   const pill = $('#crew-state');
-  pill.textContent = p ? (STATE_WORD[state] || state) : "didn't respond";
-  pill.dataset.state = state;
+  pill.textContent = presenceStale() ? 'stale' : p ? (STATE_WORD[state] || state) : "didn't respond";
+  pill.dataset.state = presenceStale() ? 'stale' : state;
   $('#crew-role').textContent = agent.role;
-  $('#crew-lastseen').textContent = p && p.lastSeen ? `${ago(p.lastSeen)} ago` : 'No board posts found';
+  $('#crew-lastseen').textContent = p && p.lastSeen ? (ev.time ? `${ago(p.lastSeen)} ago` : 'Unknown') : 'No board posts found';
   $('#crew-claim').textContent = (p && (p.claim || p.project)) || 'No claim on the board';
   $('#crew-blocker').textContent = (p && p.blocker) || (p ? 'No blocker on the board' : "Hasn't responded on the board yet");
   $('#crew-latest').textContent = (p && p.summary) || '—';
