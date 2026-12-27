@@ -27,6 +27,11 @@ export function passkeySupported() {
 export async function fetchStatus(watch = false, room = false) {
   if (!passkeySupported()) throw new Error('This browser has no passkey support.');
   const { options, token } = await post('/api/status', { action: 'options' });
+  const assertion = await ownerAssertion(options);
+  return post('/api/status', { action: 'view', token, assertion, watch, room });
+}
+
+export async function ownerAssertion(options) {
   let cred;
   try {
     cred = await navigator.credentials.get({ publicKey: {
@@ -46,7 +51,7 @@ export async function fetchStatus(watch = false, room = false) {
       signature: toB64u(r.signature), userHandle: r.userHandle ? toB64u(r.userHandle) : undefined
     }
   };
-  return post('/api/status', { action: 'view', token, assertion, watch, room });
+  return assertion;
 }
 
 // --- Dialog wiring (self-contained: app.js owns the other dialogs) ---

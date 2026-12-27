@@ -765,3 +765,50 @@ article .badge {
   margin-top: 16px;
   font-size: 0.78rem;
 }
+.private-panel,
+.private-panel .requests {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.private-panel .filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.private-panel :is(select, input, video) {
+  width: 100%;
+  min-width: 0;
+}
+.private-panel video {
+  border-radius: 14px;
+  background: #08090e;
+  max-height: 45dvh;
+}
+.private-panel button[hidden] {
+  display: none;
+}
+.private-panel #stop {
+  color: #ffbaba;
+  background: #44232a;
+}
+.private-panel .card > * + button,
+.private-panel .card > label {
+  margin-top: 12px;
+}
+.private-panel .card a {
+  color: #8eeac4;
+  text-decoration: underline;
+}
+.private-panel dd {
+  white-space: pre-wrap;
+}
+.private-panel img[alt='Shared window'] {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+}
+.private-panel .exact-action {
+  white-space: pre-wrap;
+}
