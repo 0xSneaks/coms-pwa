@@ -31,7 +31,7 @@ body { background: radial-gradient(ellipse at 50% 0%, #fff9dd 0, #e7efdf 55%, #c
   .crew-grid:has(> :nth-child(10)) .crew-member:nth-child(6) { grid-column: span 2; }
   .crew-grid:has(> :nth-child(13)) .crew-member:nth-child(11) { grid-column: 3 / span 2; }
 }
-.crew-member:nth-child(n+6) { margin-top: -7px; }
+.crew-member:nth-child(n+6) { margin-top: 0; }
 .crew-member:hover { background: #ffffec5c; }
 .crew-member:focus-visible { outline-offset: 1px; background: #ffffec8c; }
 .crew-member svg { width: 100%; max-width: 158px; height: 142px; filter: drop-shadow(0 3px 0 #fff9db44); overflow: visible; }
@@ -612,3 +612,7 @@ html[data-theme="night"] .brand-mark::after{
 .crew-member[data-presence="stale"] svg{opacity:.6;filter:grayscale(.45)}
 .crew-member[data-presence="stale"] .crew-detail{color:#b03a24;font-weight:750}
 .state-pill[data-state="stale"]{background:#fbe3da;color:#93321d;border-color:#c2452d}
+.motion-paused *, .motion-paused *::after, .motion-paused *::before { animation-play-state:paused!important;transition:none!important }
+@media(prefers-reduced-motion:reduce){ *,*::after,*::before { animation:none!important;transition:none!important } }
+/* Pausing during a staggered entrance must not hide or offset later seats. */
+.motion-paused .crew-member{animation:none!important;transform:none!important}

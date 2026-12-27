@@ -201,3 +201,25 @@ test('order file and board parsing', () => {
   assert.equal(many.blockers.length, 3); // capped
   assert.deepEqual(parseBoard(''), { blockers: [], boardLine: null });
 });
+
+test('room records require owner verification, exclude full ticket bodies and cannot execute decisions',async()=>{
+  const {status,auth,deps}=setup();
+  const paths=[];
+  const mock={...deps,fetchImpl:async(url,opts)=>{
+    paths.push([url.split('/').pop(),opts.method||'GET']);
+    return Response.json({content:Buffer.from(url.endsWith('TICKETS.md')?'## #173 · OPEN · request · [a → b] coms-pwa · Build\n- original: excluded':BOARD).toString('base64')});
+  }};
+  const {token,options:o}=await options(status);
+  const view={action:'view',token,room:true};
+  assert.equal((await status(view,mock)).status,401);
+  assert.equal((await status({...view,assertion:auth.assert(o.challenge,{key:auth.otherKey})},mock)).status,401);
+  const assertion=auth.assert(o.challenge);
+  for(const action of ['approve','deny','execute']) assert.equal((await status({...view,action,assertion},mock)).status,400);
+  assert.deepEqual(paths,[]);
+  const r=await status({...view,assertion},mock);
+  assert.equal(r.status,200);
+  assert.equal(r.body.tickets[0].number,'173');
+  assert.equal(r.body.tickets[0].target,'b');
+  assert.ok(!JSON.stringify(r.body).includes('excluded'));
+  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET']]);
+});

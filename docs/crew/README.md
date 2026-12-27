@@ -1,0 +1,23 @@
+# Crew Room preview
+
+The default route opens the new shell. Settings links to the classic room, command composer and roll call. The original passkey enrollment and specialized approval routes remain separate. The app adds no production dependencies.
+
+[Before](Before.png) · [Room](Room.png) · [Command](Command.png) · [Missions](Missions.png) · [Approvals](Approvals.png) · [Coms](Coms.png) · [Control](Control.png)
+
+The 393 × 852 captures use Chromium with reduced motion and no live API connection. Before shows main at 543a8900018f81f696fdd3602628d6e7990d5c22. The new room uses original offline Blender renders of the 24 roster identities, with decorative CSS motion. The retirement marker in AGENTS-ROSTER takes precedence over an old roll call signature.
+
+## Data boundaries
+
+- Board evidence expires after an hour and snapshots after two minutes. Connection, model, usage and execution remain unknown without authenticated runtime sources. Presence is polled every 30 seconds while visible.
+- Public feed and progress files are historical. The optional room read returns ticket headings and board requests after the existing status passkey check. Private responses are no-store, held only in memory and cleared on lock, hide or expiry. A target is an addressee. Assignment, completion and dependencies require separate evidence.
+- A reviewed whole-crew message uses the existing passkey order flow. The result distinguishes order storage and board recording from delivery. Restricted audiences are local drafts only. Unread indicators track opened records in the current view session.
+- No general approval queue or execution adapter was verified. No owner decision, private approval history, remote session, device interaction or microphone access is enabled. A separate independent review is required before enabling decisions. No live orders or real credentials were used in tests.
+- No physical iPhone, Safari, production infrastructure or actual owner passkey was tested.
+
+## Verification
+
+Run npm ci, npm run check and npm test. Run node --test --test-isolation=none test/*.test.mjs for individual results. With Playwright available and CHROMIUM_PATH set to Chromium, run node test/art-browser.mjs and node test/e2e-send.mjs. For node test/console-browser.mjs serve public/ on localhost port 3000. The browser harnesses use test records and local services.
+
+[Full results](results.txt) · [Classic responsive checks](../art-verification.json)
+
+The old browser scripts expected a separate React button and a static server with a working presence API. They now exercise the actual Check button with input and an explicit empty presence fixture. Browser tests cover the classic route and new shell separately.

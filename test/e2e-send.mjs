@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { handleStatus } from '../lib/status.mjs';
 import { handleOrder, handleRegister } from '../lib/handlers.mjs';
 import { fakeGitHub } from './webauthn-helper.mjs';
 
@@ -28,19 +29,19 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     const chunks = []; for await (const c of req) chunks.push(c);
     const request = new Request(url, { method: req.method, headers: req.headers, body: req.method === 'POST' ? Buffer.concat(chunks) : undefined });
-    const handler = url.pathname === '/api/order' ? handleOrder : handleRegister;
+    const handler = url.pathname === '/api/status' ? handleStatus : url.pathname === '/api/order' ? handleOrder : handleRegister;
     const out = await handler(request, env, { fetch: gh.fetchImpl, limit: () => true, limitChallenge: () => true, limitSend: () => true });
     res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(Buffer.from(await out.arrayBuffer()));
     return;
   }
-  const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const path = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
   try { const body = await readFile(join(PUBLIC, path)); res.writeHead(200, { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 env.ORIGIN = `http://localhost:${server.address().port}`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {});
 try {
   const page = await (await browser.newContext()).newPage();
   const cdp = await page.context().newCDPSession(page);
@@ -58,19 +59,37 @@ try {
   env.OWNER_PASSKEY = owner; // what Sneaks pastes into Vercel
 
   // 2. The main app sends a REACT order with Face ID.
-  await page.goto(`${env.ORIGIN}/`);
+  await page.goto(`${env.ORIGIN}/classic.html`);
   await page.fill('#command-input', 'E2E: wire the relay');
-  await page.click('[data-command="react"]');
+  await page.click('[data-command="check"]');
   const visible = await page.inputValue('#command-output');
   check('command box shows its own part first', visible.split('\n').slice(0, 4).join(' ').includes('E2E: wire the relay'));
   await page.click('#send-command');
-  await page.waitForFunction(() => /Sent to the crew|failed|cancel|not/i.test(document.querySelector('#send-status').textContent), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Recorded on board|failed|cancel|not/i.test(document.querySelector('#send-status').textContent), null, { timeout: 15000 });
   const status = await page.textContent('#send-status');
-  check('Send to crew succeeds', status.includes('Sent to the crew'), status.trim());
+  check('Send to crew succeeds', status.includes('Recorded on board'), status.trim());
   const orders = [...gh.files.keys()].filter((k) => k.startsWith('orders/'));
   const board = gh.files.get('BOARD.md').text;
   check('order file + board line written', orders.length === 1 && board.includes('- [sneaks → all] general · REACT: E2E: wire the relay · OPEN'));
 
+  await page.goto(env.ORIGIN);
+  await page.click('[data-action=Missions]');
+  gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → b] example · Private test record',sha:'fixture'});
+  await page.click('[data-action=unlock]');
+  await page.waitForSelector('[data-action=lock]');
+  check('owner ticket readable after verification', (await page.innerText('#list')).includes('Private test record'));
+  await page.click('[data-action=lock]');
+  check('locked ticket removed from DOM', !(await page.content()).includes('Private test record'));
+  await page.click('[data-action=Coms]');
+  await page.click('[data-action=draft]');
+  await page.fill('textarea','Virtual board test');
+  await page.click('[data-action=review]');
+  await page.click('#post');
+  await page.waitForFunction(()=>document.querySelector('dialog').innerText.includes('Recorded on board'));
+  check('crew-wide board receipt leaves delivery unknown', (await page.innerText('dialog')).includes('Delivery and ACK unknown') && gh.files.get('BOARD.md').text.includes('Virtual board test'));
+  await page.goto(env.ORIGIN+'/classic.html');
+  await page.fill('#command-input','Test rejected assertion');
+  await page.click('[data-command="check"]');
   // 3. Face ID fails (user not verified): nothing is sent.
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
   const before = gh.calls.length;
