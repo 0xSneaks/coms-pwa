@@ -24,7 +24,7 @@ export function passkeySupported() {
 }
 
 // -> { lastOrder, latestHandoff, blockers, boardLine } (see lib/status.mjs)
-export async function fetchStatus(watch = false) {
+export async function fetchStatus(watch = false, room = false) {
   if (!passkeySupported()) throw new Error('This browser has no passkey support.');
   const { options, token } = await post('/api/status', { action: 'options' });
   let cred;
@@ -46,7 +46,7 @@ export async function fetchStatus(watch = false) {
       signature: toB64u(r.signature), userHandle: r.userHandle ? toB64u(r.userHandle) : undefined
     }
   };
-  return post('/api/status', { action: 'view', token, assertion, watch });
+  return post('/api/status', { action: 'view', token, assertion, watch, room });
 }
 
 // --- Dialog wiring (self-contained: app.js owns the other dialogs) ---

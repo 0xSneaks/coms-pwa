@@ -56,7 +56,7 @@ test('fresh snapshot: source + age labels, future lastSeen is Unknown and not li
   assert.match(crew[1].querySelector('.crew-detail').textContent, /exp · 24h ago/);
   assert.equal(crew[2].querySelector('.crew-detail').textContent, 'Unknown');
   assert.notEqual(crew[2].dataset.presence, 'live'); // future time proves nothing
-  assert.match(nodes['#crew-count'].textContent, /3 crew · 1 on the call/);
+  assert.match(nodes['#crew-count'].textContent, /3 crew · 1 with recent evidence/);
 });
 
 test('failed refresh marks presence STALE instead of keeping the last picture', async () => {

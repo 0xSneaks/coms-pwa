@@ -12,7 +12,8 @@ const docs=fileURLToPath(new URL('../docs/',import.meta.url));
 const roster=JSON.parse(await readFile(path.join(root,'crew.json'),'utf8'));
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.json':'application/json','.png':'image/png','.webmanifest':'application/manifest+json'};
 const server=http.createServer(async(req,res)=>{
- const url=new URL(req.url,'http://localhost');const f=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
+ if(req.url==="/api/presence"){res.setHeader("Content-Type","application/json");res.end(JSON.stringify({generatedAt:new Date().toISOString(),agents:{}}));return;}
+ const url=new URL(req.url,'http://localhost');const f=path.resolve(root,'.'+(decodeURIComponent(url.pathname)==='/'?'/index.html':decodeURIComponent(url.pathname)));
  if(!f.startsWith(root)){res.writeHead(403);res.end();return;}
  try{res.setHeader('Content-Type',mime[path.extname(f)]||'text/plain');res.end(await readFile(f));}catch{res.writeHead(404);res.end();}
 });
@@ -26,7 +27,7 @@ try{
  const page=await context.newPage();
  async function closeDialog(id){await page.evaluate(id=>{window.__qaClosed=false;document.querySelector(id).addEventListener('close',()=>{window.__qaClosed=true},{once:true});},id);await page.keyboard.press('Escape');await page.waitForFunction(()=>window.__qaClosed);}
  page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)badResponses.push(r.status()+' '+new URL(r.url()).pathname);});
- await page.goto(base);await page.waitForSelector('.crew-member');
+ await page.goto(base+"/classic.html");await page.waitForSelector('.crew-member');
  assert.deepEqual(await page.locator('.crew-member').evaluateAll(es=>es.map(e=>e.dataset.agent)),roster.agents.map(a=>a.id));
  assert.ok(await page.evaluate(()=>document.getAnimations().some(a=>a.playState==='running')));
  await page.locator('#motion-toggle').click();assert.equal(await page.locator('#motion-toggle').getAttribute('aria-pressed'),'true');
@@ -38,7 +39,7 @@ try{
   assert.ok(l.scrollWidth<=width,`${label} overflow`);
   for(const c of l.crew){assert.ok(c.x>=0&&c.x+c.w<=width&&c.w>=44&&c.h>=44);assert.ok(c.bottom<l.consoleTop);}
   for(const b of l.buttons)assert.ok(b.x>=0&&b.x+b.w<=width&&b.h>=44);
-  for(let i=0;i<l.crew.length;i++)for(let j=i+1;j<l.crew.length;j++){const a=l.crew[i],b=l.crew[j];assert.ok(a.x+a.w<=b.x+.5||b.x+b.w<=a.x+.5||a.bottom<=b.y+.5||b.bottom<=a.y+.5,`${label} crew overlap`);}
+  for(let i=0;i<l.crew.length;i++)for(let j=i+1;j<l.crew.length;j++){const a=l.crew[i],b=l.crew[j];assert.ok(a.x+a.w<=b.x+.5||b.x+b.w<=a.x+.5||a.bottom<=b.y+.5||b.bottom<=a.y+.5,`${label} crew overlap ${i},${j}: ${JSON.stringify([a,b])}`);}
   if(label==='phone')assert.ok(l.buttons.every(b=>b.bottom<=height),'phone buttons below fold');
   if(['desktop','phone','narrow-phone'].includes(label))await page.screenshot({path:path.join(docs,`art-${label}.png`),fullPage:true});
   report.layouts.push({viewport:`${width}×${height}`,crew:l.crew.length,horizontalOverflow:false,commandsInInitialViewport:l.buttons.every(b=>b.bottom<=height)});
@@ -67,8 +68,8 @@ try{
  await context.close();
  const dynamic=await browser.newContext({serviceWorkers:'block',viewport:{width:390,height:844}});const next=await dynamic.newPage();
  await next.route('**/crew.json',r=>r.fulfill({contentType:'application/json',body:JSON.stringify({...roster,agents:[...roster.agents.map((a,i)=>({...a,activity:i%2?'idle':'active'})),{id:'future-guest',name:'Future Guest',role:'Fixture only',sources:['ROLLCALL.md'],activity:'idle'}]})}));
- await next.goto(base);await next.waitForSelector('[data-agent="future-guest"]');assert.equal(await next.locator('.crew-member').count(),roster.agents.length+1);assert.ok(await next.locator('[data-agent="future-guest"]').isVisible());assert.ok(await next.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await dynamic.close();report.checks.push('10-member active/idle fixture: every member rendered, including future-ID fallback artwork.');
+ await next.goto(base+"/classic.html");await next.waitForSelector('[data-agent="future-guest"]');assert.equal(await next.locator('.crew-member').count(),roster.agents.length+1);assert.ok(await next.locator('[data-agent="future-guest"]').isVisible());assert.ok(await next.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await dynamic.close();report.checks.push('Expanded active/idle fixture: every member rendered, including future-ID fallback artwork.');
  assert.deepEqual(errors,[]);assert.deepEqual(badResponses,[]);report.checks.push('Zero JavaScript page errors and HTTP 4xx/5xx responses.');
  await writeFile(path.join(docs,'art-verification.json'),JSON.stringify(report,null,2)+'\n');console.log(JSON.stringify(report,null,2));
 }finally{await browser.close();await new Promise(r=>server.close(r));}

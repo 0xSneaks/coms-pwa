@@ -10,7 +10,7 @@ export function parseRoster(roster, rollcall) {
     if (!line.trim().startsWith('|')) continue;
     const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
     const id = normal(cells[0] || '');
-    if (id.includes('~~')) { removed.add(id.replace(/~~/g, '')); continue; }
+    if (id.includes('~~') || /^([* ]*)RETIRED\b/i.test(cells[1])) { removed.add(id.replace(/~~/g, '')); continue; }
     if (!/^`[^`]+`$/.test(cells[0] || '')) continue;
     agents.set(id, { id, role: cells[1], sources: ['AGENTS-ROSTER.md'] });
   }

@@ -122,3 +122,16 @@ test('parseRollCall: newest → all line only, first answer wins, bad input', ()
   assert.equal(parseRollCall('- [sneaks → all] g · CHECK COMS · OPEN'), null);
   assert.equal(parseRollCall(null), null);
 });
+
+import {rollCallHistory} from '../lib/rollcall.mjs';
+test('room history scopes reported marks to one exact order and rejects ambiguity',()=>{
+  const header='## 📨 Requests\n';
+  const order='- [sneaks → all] general · ROLL CALL · OPEN · 2026-10-25 → [order](orders/2026-10-25_0100_abcdef012345.md)';
+  const now=Date.parse('2026-10-25T06:00:00Z');
+  const first=order+' · Muse ✓ check 01:15 ET · muse ✓ check 01:20 ET · future ✓ check 03:00 ET · early ✓ check 00:55 ET · fake ✓ check 33:77 ET';
+  const second=order.replace('0100','0130').replace('abcdef','aaaaaa')+' · codex ✓ check 1:42 ET';
+  const calls=rollCallHistory(header+[second,first,order.replace('ROLL CALL','MESSAGE: ROLL CALL'),order.replace('0100','0330'),'## Notes',first].join('\n'),now);
+  assert.deepEqual(calls.map(c=>c.checked),[[{id:'codex',at:'01:42'}],[{id:'muse',at:'01:15'}]]);
+  assert.deepEqual(rollCallHistory(header+first+'\n'+first,now),[]);
+  assert.equal(rollCallHistory(null,now),null);
+});

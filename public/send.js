@@ -14,7 +14,7 @@ async function post(path, body) {
   let res;
   try {
     res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
-  } catch { throw new Error('No connection. Your order was not sent.'); }
+  } catch { throw new Error('Connection interrupted. Check the board before retrying.'); }
   let data = {};
   try { data = await res.json(); } catch { /* keep {} */ }
   if (!res.ok) throw new Error(data.error || `Server said ${res.status}.`);

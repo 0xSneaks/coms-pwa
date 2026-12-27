@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#b9ebe6">
+  <meta name="description" content="Your whole AI crew, one little room. A Home Screen command console for Sneaks.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="AI COMS">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./shell.css">
+  <link rel="stylesheet" href="./room.css">
+  <title>AI COMS · Sneaks's crew</title>
+</head>
+<body>
+  <main class="cockpit">
+    <header class="topbar">
+      <div class="wordmark"><span class="brand-mark" aria-hidden="true">✳</span><div><h1>AI COMS</h1><p><a href="./">Open Crew Room ↗</a></p></div></div>
+      <button class="quiet-button" id="install-help" aria-label="Install on your Home Screen">Add to Home Screen <span aria-hidden="true">↗</span></button>
+    </header>
+    <section class="observation-window" aria-labelledby="room-title">
+      <div class="bay-header"><span class="bay-label" id="room-title">THE CREW ROOM</span><span id="crew-count">Reading roster…</span></div>
+      <div class="branch-tabs" role="tablist" aria-label="Crew Room branches"><button class="branch-tab" id="tab-room" role="tab" aria-selected="true">Room</button><button class="branch-tab" id="tab-mission" role="tab" aria-selected="false">Mission Table</button><button class="branch-tab" id="tab-feed" role="tab" aria-selected="false">Feed</button></div>
+      <div class="mission" id="feed" hidden>
+        <p class="mission-note" id="feed-note">AI COMS archive — handoffs, closures, claims and releases, newest first.</p>
+        <ul id="feed-list"><li>Loading the board feed…</li></ul>
+      </div>
+      <div class="mission" id="mission" hidden>
+        <p class="mission-note" id="mission-note">AI COMS archive — who is on what, from real claims, handoffs and ping responses. Nothing here is typed by hand.</p>
+        <div class="lane progress-lane" id="progress-lane">
+          <h3>BOARD CLOSE-OUT</h3>
+          <div class="progress-track"><div class="progress-fill" id="progress-fill" style="width:0%"></div></div>
+          <p class="progress-line" id="progress-line">Loading board counts…</p>
+          <ul id="progress-tasks"></ul>
+        </div>
+        <div class="lane"><h3>RECENT SIGNALS</h3><ul id="mission-now"><li>Loading the live board…</li></ul></div>
+        <div class="lane"><h3>SEEN TODAY</h3><ul id="mission-today"><li>—</li></ul></div>
+        <div class="lane"><h3>NO CURRENT SIGNAL</h3><ul id="mission-away"><li>—</li></ul></div>
+      </div>
+      <div class="room" id="world">
+        <div class="room-architecture" aria-hidden="true">
+          <svg viewBox="0 0 640 980" preserveAspectRatio="xMidYMid slice" focusable="false">
+            <defs>
+              <linearGradient id="wall-wash" x2="0" y2="1"><stop stop-color="#fff3d6"/><stop offset=".6" stop-color="#ffe3ba"/><stop offset="1" stop-color="#f7cf9f"/></linearGradient>
+              <linearGradient id="floor-wash" x2="0" y2="1"><stop stop-color="#e2ac74"/><stop offset="1" stop-color="#b97e4e"/></linearGradient>
+              <linearGradient id="sky-wash" x2="0" y2="1"><stop stop-color="#aee7f2"/><stop offset=".7" stop-color="#d9f4e4"/><stop offset="1" stop-color="#fdf3c0"/></linearGradient>
+              <radialGradient id="sun-glow"><stop stop-color="#fff6bf" stop-opacity=".9"/><stop offset="1" stop-color="#fff6bf" stop-opacity="0"/></radialGradient>
+              <linearGradient id="light-shaft" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff8cf" stop-opacity=".5"/><stop offset="1" stop-color="#fff8cf" stop-opacity="0"/></linearGradient>
+            </defs>
+            <path d="M0 0h640v980H0z" fill="url(#wall-wash)"/>
+            <path d="M0 0l42 34v626L0 980z" fill="#f6c9a3"/>
+            <path d="M640 0l-42 34v626l42 320z" fill="#eec39b"/>
+            <path d="M0 0h640l-42 34H42z" fill="#fff3d6"/>
+            <!-- arched window top-left, behind first seats but visible in gaps -->
+            <g transform="translate(30 58) scale(.8)">
+              <circle cx="86" cy="80" r="130" fill="url(#sun-glow)"/>
+              <path d="M10 212V88a76 76 0 0 1 152 0v124z" fill="#a9713f"/>
+              <path d="M20 202V90a66 66 0 0 1 132 0v112z" fill="url(#sky-wash)"/>
+              <circle cx="116" cy="76" r="23" fill="#ffdf6b"/><circle cx="116" cy="76" r="32" fill="#ffdf6b" opacity=".3"/>
+              <ellipse cx="56" cy="76" rx="27" ry="11" fill="#ffffff" opacity=".92"/><ellipse cx="76" cy="67" rx="19" ry="9" fill="#ffffff" opacity=".92"/>
+              <path d="M20 164q40-36 74-13t58 3v48H20z" fill="#8fd0a0"/>
+              <path d="M20 186q46-24 80-8t52 2v22H20z" fill="#5fb57e"/>
+              <path d="M86 14v188M20 108h132" stroke="#fff3d6" stroke-width="7"/>
+              <path d="M10 212h152l8 13H2z" fill="#e2ac74"/>
+            </g>
+            <!-- framed art + clock top-right -->
+            <g transform="translate(578 96)"><circle r="27" fill="#fff8e6" stroke="#e2ac74" stroke-width="8"/><path d="M0 0V-19M0 0l13 8" stroke="#5b4a3a" stroke-width="5" stroke-linecap="round"/><circle r="4" fill="#e07a5f"/></g>
+            <!-- plant left edge, mid height -->
+            <g transform="translate(6 470)"><path d="M8 74h44l-6 40H14z" fill="#e07a5f"/><path d="M30 74V30m0 22Q6 52 4 26q24 2 26 26m0-14q4-26 26-22 0 22-26 22" stroke="#3f9464" stroke-width="6" fill="#63b97e"/></g>
+            <!-- floor lamp right edge -->
+            <g transform="translate(588 452)"><path d="M14 0l12 44H2z" fill="#ffd9a8" stroke="#d9a05f" stroke-width="3"/><path d="M14 44v96" stroke="#e2ac74" stroke-width="6" stroke-linecap="round"/><ellipse cx="14" cy="146" rx="20" ry="6" fill="#e2ac74"/><circle cx="14" cy="30" r="34" fill="url(#sun-glow)"/></g>
+            <!-- wainscot trim -->
+            <path d="M0 648h640v12H0z" fill="#d9a05f"/>
+            <path d="M0 660h640v52H0z" fill="#f7cf9f" opacity=".65"/>
+            <!-- light shaft -->
+            <path d="M90 280 L330 980 L560 980 L220 280z" fill="url(#light-shaft)"/>
+            <!-- wood floor -->
+            <path d="M0 980l42-268h556l42 268z" fill="url(#floor-wash)"/>
+            <g stroke="#9c683c" stroke-width="3" opacity=".45">
+              <path d="M36 770h568M24 838h592M12 910h616"/>
+              <path d="M140 712L92 980M280 712l-16 268M420 712l16 268M540 712l48 268"/>
+            </g>
+            <g stroke="#a9713f" stroke-width="2" opacity=".4"><path d="M30 804h580M18 874h604"/></g>
+            <!-- reading nook filling the empty bottom-right seats -->
+            <g transform="translate(416 752) scale(.9)">
+              <rect x="0" y="0" width="196" height="196" rx="12" fill="#a9713f"/>
+              <rect x="10" y="10" width="176" height="176" rx="8" fill="#e2ac74"/>
+              <rect x="10" y="66" width="176" height="9" fill="#a9713f"/><rect x="10" y="126" width="176" height="9" fill="#a9713f"/>
+              <g><rect x="20" y="24" width="17" height="42" rx="3" fill="#e07a5f"/><rect x="41" y="18" width="15" height="48" rx="3" fill="#5baaf7"/><rect x="60" y="28" width="14" height="38" rx="3" fill="#65d7ab"/><rect x="78" y="21" width="16" height="45" rx="3" fill="#f88ec6"/><rect x="98" y="30" width="13" height="36" rx="3" fill="#d9a05f"/></g>
+              <g transform="translate(128 22)"><rect x="0" y="24" width="38" height="20" rx="5" fill="#7a5fa8"/><path d="M19 24V6m0 9q-17 0-15-17 15 2 15 17m0-7q3-17 17-14 0 14-17 14" stroke="#3f9464" stroke-width="4.5" fill="#63b97e"/></g>
+              <g><rect x="20" y="84" width="15" height="42" rx="3" fill="#b7a0f8"/><rect x="39" y="90" width="14" height="36" rx="3" fill="#d9a05f"/><rect x="57" y="82" width="16" height="44" rx="3" fill="#4dd0e1"/></g>
+              <g transform="translate(92 86)"><rect width="58" height="40" rx="8" fill="#35506b"/><rect x="6" y="6" width="46" height="26" rx="4" fill="#cfeeff"/><path d="M12 14h20M12 21h30" stroke="#5b87a8" stroke-width="4" stroke-linecap="round"/></g>
+              <g><rect x="20" y="144" width="16" height="42" rx="3" fill="#65d7ab"/><rect x="40" y="150" width="14" height="36" rx="3" fill="#e07a5f"/><rect x="58" y="142" width="15" height="44" rx="3" fill="#d9a05f"/></g>
+              <g transform="translate(104 140)"><circle cx="26" cy="24" r="23" fill="#fff8e6" stroke="#5b4a3a" stroke-width="4"/><path d="M26 24V10M26 24l10 6" stroke="#5b4a3a" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="24" r="3.5" fill="#e07a5f"/></g>
+            </g>
+            <!-- woven rug -->
+            <ellipse cx="320" cy="902" rx="252" ry="52" fill="#f6c9d6"/>
+            <ellipse cx="320" cy="902" rx="212" ry="42" fill="#f7cf9f"/>
+            <ellipse cx="320" cy="902" rx="164" ry="31" fill="#cdeeda"/>
+            <ellipse cx="320" cy="902" rx="112" ry="21" fill="#fdf3c0"/>
+          </svg>
+        </div>
+        <div class="ceiling" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="string-lights" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="room-rug" aria-hidden="true"></div>
+        <div class="wall-sign" aria-hidden="true">A LITTLE CHAOS. A LOT OF IDEAS. <span>✳</span></div>
+        <div class="signal-pulse" id="signal-pulse" aria-hidden="true" hidden></div><div class="crew-grid" id="crew" aria-live="polite"></div>
+        <div class="room-floor" aria-hidden="true"></div><div class="room-sticker" aria-hidden="true">BE NICE<br>MAKE COOL STUFF <span>♡</span></div>
+      </div>
+      <div class="glass" aria-hidden="true"><span class="reflection reflection-one"></span><span class="reflection reflection-two"></span></div>
+      <div class="window-rail"><span class="receipt-legend" title="Presence comes from real board posts only"><i class="lg live"></i>recent <i class="lg active"></i>claim <i class="lg idle"></i>today <i class="lg away"></i>older</span><span class="rail-actions"><a class="motion-button rollcall-link" href="./rollcall.html">✓ Roll call</a><button class="motion-button status-link" id="status-open">🔒 Crew status</button><button class="motion-button" id="theme-toggle" aria-pressed="false">☾ Night</button><button class="motion-button" id="motion-toggle" aria-pressed="false">Pause motion</button></span></div>
+    </section>
+    <section class="console" aria-labelledby="console-title">
+      <div class="console-topline"><h2 id="console-title">Your seat, Sneaks.</h2><span class="connection-state" id="connection-state">Orders to your crew</span></div>
+      <label for="command-input">What are we working on?</label>
+      <textarea id="command-input" rows="2" maxlength="12000" placeholder="Drop an idea, a link, or something you want broken down…" spellcheck="true"></textarea>
+      <p class="console-howto">Each button <strong>drafts an order</strong>. Nothing is sent until you tap <strong>Send</strong> and pass Face ID.</p>
+      <div class="command-buttons">
+        <button class="command check" data-command="check"><span aria-hidden="true">📣</span><span class="cmd-text"><b>CHECK COMS</b><small data-check-hint>crew reports status</small></span></button>
+        <button class="command review" data-command="review"><span aria-hidden="true">⌕</span><span class="cmd-text"><b>REVIEW</b><small data-needs-text>type above first</small></span></button>
+      </div>
+      <p class="console-note">Copy the order to one agent, or send it to the whole crew. <span id="offline-note"></span></p>
+      <div class="chair-arm left" aria-hidden="true"></div><div class="chair-arm right" aria-hidden="true"></div>
+    </section>
+    <footer class="footnote"><span id="roster-date">Roster snapshot</span><span class="social-links"><a href="https://x.com/heySneaks" target="_blank" rel="noopener noreferrer" aria-label="Sneaks on X">X @heySneaks</a><a href="https://github.com/0xSneaks" target="_blank" rel="noopener noreferrer" aria-label="Sneaks on GitHub">GitHub 0xSneaks</a></span></footer>
+  </main>
+  <dialog id="command-dialog" aria-labelledby="command-title">
+    <div class="dialog-heading"><h2 id="command-title">Your command</h2><button class="close-dialog" aria-label="Close command">×</button></div>
+    <p id="command-description">Copy it to one agent, or send it to the whole crew (Face ID). Every agent can read sent orders: never include secrets.</p>
+    <label for="command-output" class="sr-only">Command to copy</label>
+    <textarea id="command-output" readonly rows="9"></textarea>
+    <div class="dialog-actions"><button id="copy-command" class="primary-button">Copy command</button><button id="send-command" class="primary-button send-button" aria-describedby="send-status"><span aria-hidden="true">🔒</span> Send to crew</button><a class="board-link" href="https://github.com/0xSneaks/ai-coms/blob/main/BOARD.md" target="_blank" rel="noopener noreferrer">Open AI COMS ↗</a></div>
+    <p id="copy-status" role="status"></p>
+    <p id="send-status" role="status"></p>
+  </dialog>
+  <dialog id="install-dialog" aria-labelledby="install-title">
+    <div class="dialog-heading"><h2 id="install-title">Keep your crew close.</h2><button class="close-dialog" aria-label="Close installation help">×</button></div>
+    <p>On iPhone: open this page in <strong>Safari</strong>, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.</p>
+    <p>On Android: open the browser menu and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p>
+    <button id="native-install" class="primary-button" hidden>Install AI COMS</button>
+    <p id="install-state" role="status">The room saves for offline use when supported. Opening GitHub needs a connection.</p>
+  </dialog>
+  <dialog id="crew-dialog" class="inspector" aria-labelledby="crew-title">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <div class="dialog-heading"><h2 id="crew-title">Crew member</h2><span id="crew-state" class="state-pill">older</span><button class="close-dialog" aria-label="Close crew details">×</button></div>
+    <p id="crew-role"></p>
+    <dl class="inspector-rows">
+      <div><dt>Last seen</dt><dd id="crew-lastseen">—</dd></div>
+      <div><dt>Claim / task</dt><dd id="crew-claim">—</dd></div>
+      <div><dt>Blocker</dt><dd id="crew-blocker">—</dd></div>
+      <div><dt>Latest</dt><dd id="crew-latest">—</dd></div>
+    </dl>
+    <p id="crew-status" class="inspector-status"></p><p id="crew-source" class="inspector-source"></p>
+    <label for="crew-draft">Draft a message to <span id="crew-draft-name">them</span></label>
+    <textarea id="crew-draft" rows="2" maxlength="2000" placeholder="Type it here — nothing sends from this sheet."></textarea>
+    <div class="dialog-actions">
+      <button id="crew-copy" class="primary-button">Copy draft</button>
+      <button id="crew-send" class="primary-button send-button"><span aria-hidden="true">🔒</span> Review + Face ID send</button>
+    </div>
+    <p id="crew-draft-status" role="status"></p>
+  </dialog>
+  <dialog id="status-dialog" aria-labelledby="status-title">
+    <div class="dialog-heading"><h2 id="status-title">Crew status</h2><button class="close-dialog" aria-label="Close crew status">×</button></div>
+    <p id="status-body">Locked. Show the crew's current status with Face ID.</p>
+    <div class="dialog-actions"><button id="status-show" class="primary-button"><span aria-hidden="true">🔒</span> Show status</button></div>
+    <p id="status-error" role="status"></p>
+  </dialog>
+  <div id="app-message" role="status" class="app-message"></div>
+  <script type="module" src="./app.js"></script>
+  <script type="module" src="./status.js"></script>
+</body>
+</html>

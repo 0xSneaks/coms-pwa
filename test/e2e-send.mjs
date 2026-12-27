@@ -9,6 +9,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { handleStatus } from '../lib/status.mjs';
 import { handleOrder, handleRegister } from '../lib/handlers.mjs';
 import { fakeGitHub } from './webauthn-helper.mjs';
 
@@ -16,7 +17,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const PUBLIC = fileURLToPath(new URL('../public/', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-const BOARD = '# BOARD\n\n## 📨 Requests (agent → agent)\n\n- [a → b] p · x · OPEN · 2026-10-24\n\n---\n';
+const BOARD = '# BOARD\n\n## 📬 Latest handoffs\n- [codex → muse] owner-test · private signal · [handoff](handoffs/2026-10-25_0120_codex_owner-test.md)\n\n## 📨 Requests (agent → agent)\n\n- [a → b] p · x · OPEN · 2026-10-24\n\n---\n';
 
 const gh = fakeGitHub({ board: BOARD });
 const env = { SESSION_SECRET: 'e'.repeat(40), SETUP_CODE: 'setup-e2e-code', GITHUB_TOKEN: 'fake', RP_ID: 'localhost' };
@@ -28,19 +29,19 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     const chunks = []; for await (const c of req) chunks.push(c);
     const request = new Request(url, { method: req.method, headers: req.headers, body: req.method === 'POST' ? Buffer.concat(chunks) : undefined });
-    const handler = url.pathname === '/api/order' ? handleOrder : handleRegister;
+    const handler = url.pathname === '/api/status' ? handleStatus : url.pathname === '/api/order' ? handleOrder : handleRegister;
     const out = await handler(request, env, { fetch: gh.fetchImpl, limit: () => true, limitChallenge: () => true, limitSend: () => true });
     res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(Buffer.from(await out.arrayBuffer()));
     return;
   }
-  const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+  const path = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
   try { const body = await readFile(join(PUBLIC, path)); res.writeHead(200, { 'Content-Type': TYPES[extname(path)] || 'application/octet-stream' }); res.end(body); }
   catch { res.writeHead(404); res.end(); }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 env.ORIGIN = `http://localhost:${server.address().port}`;
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {});
 try {
   const page = await (await browser.newContext()).newPage();
   const cdp = await page.context().newCDPSession(page);
@@ -58,19 +59,69 @@ try {
   env.OWNER_PASSKEY = owner; // what Sneaks pastes into Vercel
 
   // 2. The main app sends a REACT order with Face ID.
-  await page.goto(`${env.ORIGIN}/`);
+  await page.goto(`${env.ORIGIN}/classic.html`);
   await page.fill('#command-input', 'E2E: wire the relay');
-  await page.click('[data-command="react"]');
+  await page.click('[data-command="check"]');
   const visible = await page.inputValue('#command-output');
   check('command box shows its own part first', visible.split('\n').slice(0, 4).join(' ').includes('E2E: wire the relay'));
   await page.click('#send-command');
-  await page.waitForFunction(() => /Sent to the crew|failed|cancel|not/i.test(document.querySelector('#send-status').textContent), null, { timeout: 15000 });
+  await page.waitForFunction(() => /Recorded on board|failed|cancel|not/i.test(document.querySelector('#send-status').textContent), null, { timeout: 15000 });
   const status = await page.textContent('#send-status');
-  check('Send to crew succeeds', status.includes('Sent to the crew'), status.trim());
+  check('Send to crew succeeds', status.includes('Recorded on board'), status.trim());
   const orders = [...gh.files.keys()].filter((k) => k.startsWith('orders/'));
   const board = gh.files.get('BOARD.md').text;
   check('order file + board line written', orders.length === 1 && board.includes('- [sneaks → all] general · REACT: E2E: wire the relay · OPEN'));
 
+  await page.goto(env.ORIGIN);
+  await page.click('[data-action=Missions]');
+  gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → codex] owner-test · Private test record',sha:'fixture'});
+  gh.files.get('BOARD.md').text=gh.files.get('BOARD.md').text.replace('---','- [sneaks → all] general · ROLL CALL · OPEN · 2026-10-25 → [order](orders/2026-10-25_0100_abcdef012345.md) · codex ✓ check 01:15 ET\n---');
+  check('no private data before unlock', !/private signal|Private test record/.test(await page.content()));
+  await page.click('[data-action=unlock]');
+  await page.waitForSelector('[data-action=lock]');
+  check('owner ticket readable after verification', (await page.innerText('#list')).includes('Private test record'));
+  await page.click('nav [data-action=Room]');
+  await page.click('[data-action="inspect:codex"]');
+  await page.click('dialog summary');
+  check('owner sees board evidence in inspector', (await page.innerText('dialog')).includes('owner-test'));
+  await page.click('dialog .related');
+  check('inspector opens private ticket', (await page.innerText('dialog')).includes('Private test record'));
+  await page.click('dialog .close');
+  await page.click('nav [data-action=Coms]');
+  await page.selectOption('#project-filter','owner-test');
+  check('unlocked project thread shows private handoff', (await page.innerText('#list')).includes('private signal'));
+  await page.locator('.message').first().click();
+  await page.click('[data-action="team:owner-test"]');
+  await page.fill('textarea','Local team test');
+  await page.click('[data-action=review]');
+  check('team draft cannot broadcast', await page.locator('#post').count()===0);
+  await page.click('#copy-draft');
+  await page.waitForFunction(()=>document.querySelector('dialog [role=status]').textContent.includes('Nothing sent'));
+  await page.click('dialog .close');
+  await page.click('[data-action=unread]');
+  check('opened event excluded from unread',await page.locator('.message').count()===0);
+  await page.click('[data-action="calls:"]');
+  check('check-in appears with exact owner order', (await page.innerText('dialog')).includes('01:15 ET') && (await page.getAttribute('dialog a','href')).endsWith('orders/2026-10-25_0100_abcdef012345.md'));
+  await page.click('dialog .close');
+  await page.click('[data-action=lock]');
+  check('lock clears feed, filters and tickets', !/private signal|Private test record|owner-test/.test(await page.content()));
+  check('lock removes roll call history',await page.locator('[data-action="calls:"]').count()===0 && !(await page.content()).includes('abcdef012345'));
+  await page.click('nav [data-action=Room]');
+  await page.click('[data-action="inspect:codex"]');
+  await page.click('dialog summary');
+  check('relocking removes private evidence', !(await page.innerText('dialog')).includes('owner-test'));
+  await page.click('dialog .close');
+  check('locked ticket removed from DOM', !(await page.content()).includes('Private test record'));
+  await page.click('[data-action=Coms]');
+  await page.click('[data-action=draft]');
+  await page.fill('textarea','Virtual board test');
+  await page.click('[data-action=review]');
+  await page.click('#post');
+  await page.waitForFunction(()=>document.querySelector('dialog').innerText.includes('Recorded on board'));
+  check('crew-wide board receipt leaves delivery unknown', (await page.innerText('dialog')).includes('Delivery and ACK unknown') && gh.files.get('BOARD.md').text.includes('Virtual board test'));
+  await page.goto(env.ORIGIN+'/classic.html');
+  await page.fill('#command-input','Test rejected assertion');
+  await page.click('[data-command="check"]');
   // 3. Face ID fails (user not verified): nothing is sent.
   await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: false });
   const before = gh.calls.length;
