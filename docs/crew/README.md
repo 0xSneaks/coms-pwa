@@ -1,5 +1,8 @@
 # Crew Room preview
 
+[Owner inbox and sharing draft, test evidence and release limits](PRIVATE.md)
+
+The following notes describe the prior six-screen baseline.
 The default route opens the new shell. Settings links to the classic room, command composer and roll call. The original passkey enrollment and specialized approval routes remain separate. The app adds no production dependencies.
 
 [Before](Before.png) · [Room](Room.png) · [Command](Command.png) · [Agent inspector](Inspector.png) · [Missions](Missions.png) · [Approvals](Approvals.png) · [Coms](Coms.png) · [Control](Control.png) · [Device check](Device.png)

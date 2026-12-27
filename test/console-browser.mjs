@@ -74,7 +74,7 @@ try {
     await p.waitForSelector('.vault');
     await tap('Approvals');
     await screenshot('Approvals');
-    assert.equal(await p.locator('button:disabled').count(), 2);
+    await p.waitForSelector('[data-review=open]');
     await tap('rules');
     await tap('close');
     await tap('Coms');
@@ -90,7 +90,9 @@ try {
     await tap('close');
     await tap('Control');
     await screenshot('Control');
-    assert.equal(await p.locator('button:disabled').count(), 4);
+    assert.equal(await p.locator('video,#stop').count(), 0);
+    await p.click('#viewer');
+    assert.match(await p.innerText('#list'), /12-character code/);
     await tap('limits');
     assert.match(await p.innerText('dialog'), /Secure context/);
     assert.match(await p.innerText('dialog'), /Authorized session/);

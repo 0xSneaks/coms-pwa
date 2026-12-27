@@ -1,7 +1,9 @@
-const CACHE = 'sneaks-coms-shell-v26-private-records';
+const CACHE = 'sneaks-coms-shell-v27-owner-review';
 const SHELL = [
   './classic.html',
   './console.js',
+  './private-console.js',
+  './view-session.js',
   './records.js',
   './console.css',
   './boiler-bot-avatar.svg',

@@ -1,3 +1,6 @@
+import { inbox } from './private-console.js';
+import { viewing } from './view-session.js';
+let dispose;
 import { fetchStatus } from './status.js';
 import { sendOrder } from './send.js';
 import {
@@ -459,6 +462,8 @@ function message(e) {
   );
 }
 function draw() {
+  dispose?.();
+  dispose = null;
   if (page === 'Room' && !roster.length) {
     $('#list').innerHTML = btn('reload', 'Retry');
     return;
@@ -496,35 +501,16 @@ function draw() {
         )
         .map(message)
         .join('');
-  if (page === 'Approvals') html = approval();
-  if (page === 'Control') html = control();
+  if (page === 'Approvals' || page === 'Control') {
+    const root = document.createElement('div');
+    root.className = 'private-panel';
+    $('#list').replaceChildren(root);
+    dispose = (page === 'Approvals' ? inbox : viewing)(root, { h, fields, btn, icon });
+    return;
+  }
   $('#list').innerHTML = html;
   if (!$('#list').querySelector('button'))
     $('#list').insertAdjacentHTML('beforeend', '<p>No matching records.</p>' + btn('reload', 'Refresh'));
-}
-function approval() {
-  return (
-    '<section class="card"><div class="alert">' +
-    icon('lock') +
-    'Inbox unavailable</div><h3>Request review</h3><p>No verified approval service is connected. Pending count and history are unknown.</p>' +
-    '<details><summary>Required decision fields</summary>' +
-    fields({
-      'Request ID': null,
-      Requester: null,
-      'Exact action': null,
-      Target: null,
-      Scope: null,
-      Risk: null,
-      Evidence: null,
-      Expiration: null,
-      Consequences: null,
-      State: null,
-    }) +
-    '</details>' +
-    fields({ 'Owner verification': 'Unavailable', 'Decision audit': 'Unknown', Execution: 'Disabled' }) +
-    '<div class="bar"><button disabled>Deny</button><button disabled>Approve</button></div></section>' +
-    btn('rules', 'Review safeguards ' + icon('more'), 'wide')
-  );
 }
 // Probe only local interface availability. No media or permission requests.
 function deviceReport() {
@@ -575,23 +561,6 @@ function deviceReport() {
       if (read.disabled) window.speechSynthesis.cancel();
     },
     { once: true },
-  );
-}
-function control() {
-  return (
-    '<div class="summary">' +
-    icon('off') +
-    'No device connected</div><div class="screen"><div>' +
-    icon('off') +
-    '</div></div>' +
-    '<div class="stack"><button disabled>' +
-    icon('Control') +
-    'Connect device</button><button disabled>' +
-    icon('Coms') +
-    'Talk to crew</button>' +
-    '<div class="bar"><button disabled>Pause</button><button disabled>Emergency stop</button></div></div>' +
-    '<p class="center">No authorized sessions · Consent required</p>' +
-    btn('limits', 'Check device capabilities ' + icon('more'), 'wide')
   );
 }
 function records() {
@@ -875,7 +844,7 @@ document.addEventListener('click', (e) => {
     case 'rules':
       modal(
         'Review safeguards',
-        '<p>Decisions are disabled. No request can execute here.</p><p>Approval needs a verified owner, exact action, immutable target and scope, evidence, risk, expiry and an audit receipt. Agents cannot authorize themselves.</p>' +
+        '<p>Decisions are advisory only. No request can execute here.</p><p>Approval needs a verified owner, exact action, immutable target and scope, evidence, risk, expiry and an audit receipt. Agents cannot authorize themselves.</p>' +
           link(repo + 'issues/26', 'Approval inbox spec'),
       );
       break;
@@ -915,7 +884,7 @@ async function refresh() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     generation++;
-    if (unlocked) lock();
+    if (unlocked || dispose) lock();
   }
 });
 window.addEventListener('pagehide', lock);
