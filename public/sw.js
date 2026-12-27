@@ -1,11 +1,9 @@
-const CACHE = 'sneaks-coms-shell-v25-crew-room';
+const CACHE = 'sneaks-coms-shell-v26-private-records';
 const SHELL = [
   './classic.html',
   './console.js',
   './records.js',
   './console.css',
-  './feed.json',
-  './progress.json',
   './boiler-bot-avatar.svg',
   './bots/astra.webp',
   './bots/beam.webp',

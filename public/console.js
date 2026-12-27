@@ -2,7 +2,6 @@ import { fetchStatus } from './status.js';
 import { sendOrder } from './send.js';
 import {
   eventTime,
-  milestone,
   addressedTo,
   states,
   signal,
@@ -54,8 +53,6 @@ const badge = (label, warn = false) =>
 const order = ['astra', 'muse', 'codex', 'claude', 'grok', 'chatgpt'];
 const rank = (id) => (order.includes(id) ? order.indexOf(id) : 99);
 let roster = [],
-  feed,
-  progressData,
   snapshot,
   received,
   failed = false,
@@ -66,7 +63,7 @@ let roster = [],
 let lastPoll = 0,
   alphabetical = false,
   statsOpen = false;
-let page = 'Room',
+let page = ['Missions', 'Coms'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'Room',
   mode = 'Crew',
   events = [],
   missions = [],
@@ -89,13 +86,36 @@ const evidence = (id) =>
   unlocked?.presence ? signal(unlocked.presence, id, false) : signal(snapshot, id, failed);
 const presenceLabel = () => (unlocked?.presence ? 'Owner board' : failed ? 'Unavailable' : archive(snapshot));
 const projectOf = (e) => e.what?.match(/\] ([a-z0-9-]+) · /i)?.[1];
-const archive = (source = feed) =>
+const archive = (source) =>
   !valid(source?.generatedAt)
     ? 'Unknown'
     : Date.now() - Date.parse(source.generatedAt) > ttl
       ? 'Stale'
       : 'Snapshot';
-const source = () => '<p class="meta">AI COMS · ' + archive() + ' · ' + date(feed?.generatedAt) + '</p>';
+const source = () =>
+  unlocked
+    ? '<p class="meta">Owner board · ' + date(unlocked.observed) + '</p>'
+    : '<p>Owner board locked</p>';
+function privatePanel() {
+  const mission = page === 'Missions';
+  return (
+    '<section class="card vault"><div class="vault-art">' +
+    bot(mission ? 'codex' : 'muse') +
+    icon('lock') +
+    '</div><h2>' +
+    (mission ? 'Mission records' : 'Crew conversations') +
+    '</h2><p>' +
+    (mission
+      ? 'Unlock AI COMS to review tickets, blockers and linked evidence.'
+      : 'Unlock AI COMS to read team messages and project threads.') +
+    '</p>' +
+    btn('unlock', icon('lock') + 'Unlock with passkey', 'wide bright') +
+    '<small>Locks when hidden or after two minutes.</small></section>' +
+    (mission
+      ? btn('tickets', 'Open ticket registry', 'wide')
+      : btn('draft', icon('edit') + 'Draft message', 'wide'))
+  );
+}
 const search = (placeholder, options = []) =>
   '<div class="bar"><input type="search" aria-label="' +
   placeholder +
@@ -192,6 +212,7 @@ function layout() {
           ) +
           '</div>'
         : '';
+  if (!unlocked && ['Missions', 'Coms'].includes(page)) $('#tools').replaceChildren();
   $('#notice').textContent = '';
   draw();
 }
@@ -355,11 +376,7 @@ function inspect(id) {
         .map((t) => btn('mission:' + missions.indexOf(t), h(t.title) + icon('more'), 'wide related'))
         .join('') || '<p>No linked records in loaded sources.</p>') +
       '<h3>Communication history</h3>' +
-      (history.length
-        ? (unlocked?.messages ? '<p>Owner board · ' + date(unlocked.observed) + '</p>' : '') +
-          source() +
-          history.map(message).join('')
-        : '<p>No records in loaded sources.</p>'),
+      (history.length ? source() + history.map(message).join('') : '<p>No records in loaded sources.</p>'),
   );
 }
 function missionCard(t, i) {
@@ -373,12 +390,11 @@ function missionCard(t, i) {
     badge(t.status, t.status === 'Blocked' || !t.number) +
     '</div>' +
     (paper ? badge('Paper only') : '') +
-    (t.measure ? '<p>Archived · ' + h(t.measure) + '</p>' : '') +
     (t.number ? '<p>' + h(t.title) + '</p>' : '') +
     '<div class="spread"><div class="person">' +
     (find(id) ? bot(id) : '') +
     '<div><small>' +
-    (t.target ? 'Addressed to' : t.number ? 'Filed by' : 'Archive owner') +
+    (t.target ? 'Addressed to' : 'Filed by') +
     '</small>' +
     h(find(id)?.name || id) +
     '</div></div>' +
@@ -401,20 +417,18 @@ function missionDetail(t) {
   modal(
     t.title,
     fields({
-      Record: t.number ? '#' + t.number : 'Progress archive',
+      Record: '#' + t.number,
       Status: t.status,
       'Filed by': t.author,
       'Addressed to': t.target,
       'Recorded wording': t.note,
-      ...(t.measure ? { 'Archived measure': t.measure } : {}),
-      Owner: t.number ? null : t.owner,
+      Owner: null,
       Priority: null,
       Dependencies: null,
       Blocker: t.kind === 'blocker' ? t.title : null,
       'Verified completion': null,
-      Source: t.number ? 'AI COMS · TICKETS.md' : 'AI COMS · progress.json',
+      Source: 'AI COMS · TICKETS.md',
       Observed: date(t.observed),
-      ...(!t.number ? { 'Board file SHA': progressData?.boardSha } : {}),
     }) +
       '<p>Check the source for ownership and dependencies before acting.</p>' +
       link(
@@ -449,17 +463,16 @@ function draw() {
     $('#list').innerHTML = btn('reload', 'Retry');
     return;
   }
+  if (!unlocked && ['Missions', 'Coms'].includes(page)) {
+    $('#list').innerHTML = privatePanel();
+    return;
+  }
   let html = '';
   if (page === 'Room') html = roomView();
   if (page === 'Missions')
     html =
       '<p>' +
-      (unlocked?.tickets
-        ? 'AI COMS tickets · ' + date(unlocked.observed)
-        : 'Ticket registry locked or unavailable. Archive · ' +
-          archive(progressData) +
-          ' · ' +
-          date(progressData?.generatedAt)) +
+      (unlocked?.tickets ? 'AI COMS tickets · ' + date(unlocked.observed) : 'Ticket registry unavailable') +
       '</p>' +
       missions
         .map((t, i) =>
@@ -472,7 +485,6 @@ function draw() {
   if (page === 'Coms')
     html =
       checkIns() +
-      (unlocked?.messages ? '<p>Owner board · ' + date(unlocked.observed) + '</p>' : '') +
       source() +
       events
         .filter(
@@ -583,23 +595,17 @@ function control() {
   );
 }
 function records() {
-  missions =
-    unlocked?.tickets?.map((t) => ({ ...t, status: missionState(t), observed: unlocked.observed })) ||
-    (progressData?.tasks || []).map((t) => ({
-      title: t.name,
-      owner: t.owner,
-      author: t.owner?.toLowerCase(),
-      status: 'Unknown',
-      note: t.status,
-      measure: milestone(t.progress),
-      observed: progressData.generatedAt,
-    }));
+  missions = (unlocked?.tickets || []).map((t) => ({
+    ...t,
+    status: missionState(t),
+    observed: unlocked.observed,
+  }));
   const board = (unlocked?.messages || []).map((what) => ({
     what,
     kind: 'Board',
     who: what.match(/\[([^\]]+) →/)?.[1] || 'Unknown',
   }));
-  events = [...board, ...(feed?.events || [])];
+  events = [...board, ...(unlocked?.events || [])];
 }
 function lock() {
   generation++;
@@ -812,8 +818,7 @@ document.addEventListener('click', (e) => {
             Type: record.kind,
             Project: projectOf(record),
             Timestamp: eventTime(record),
-            Source: record.kind === 'Board' ? 'Owner board' : 'feed.json',
-            ...(record.kind !== 'Board' ? { 'Board file SHA': feed?.boardSha } : {}),
+            Source: 'Owner board',
             Delivery: null,
             ACK: null,
           }) +
@@ -890,16 +895,12 @@ async function refresh() {
   busy = true;
   lastPoll = Date.now();
   $('#notice').textContent = 'Refreshing…';
-  const results = await Promise.allSettled(
-    ['crew.json', 'feed.json', 'progress.json', '/api/presence'].map(get),
-  );
-  const [crew, archiveData, progress, next] = results.map((r) => r.value);
+  const results = await Promise.allSettled(['crew.json', '/api/presence'].map(get));
+  const [crew, next] = results.map((r) => r.value);
   if (Array.isArray(crew?.agents) && crew.agents.length)
     roster = crew.agents
       .filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string')
       .sort((a, b) => rank(a.id) - rank(b.id));
-  feed = Array.isArray(archiveData?.events) ? archiveData : null;
-  progressData = Array.isArray(progress?.tasks) ? progress : null;
   failed = !accept(snapshot, next);
   if (!failed) {
     snapshot = next;
@@ -907,12 +908,15 @@ async function refresh() {
   }
   records();
   layout();
-  if (!roster.length || !progressData || !feed || results.slice(0, 3).some((r) => r.status === 'rejected'))
+  if (!roster.length || results[0].status === 'rejected')
     $('#notice').textContent = 'Some records unavailable. Retry in settings.';
   busy = false;
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && unlocked) lock();
+  if (document.hidden) {
+    generation++;
+    if (unlocked) lock();
+  }
 });
 window.addEventListener('pagehide', lock);
 async function poll() {

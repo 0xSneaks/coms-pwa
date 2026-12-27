@@ -727,3 +727,41 @@ article .badge {
   padding-inline: 0;
   font-size: 0.8rem;
 }
+.vault {
+  text-align: center;
+  padding: 26px 18px;
+  background: radial-gradient(ellipse at top, #383943, #1e1f26 68%);
+}
+.vault h2 {
+  font-size: 1.35rem;
+  margin: 16px 0 0;
+}
+.vault p {
+  font-size: 0.94rem;
+  margin: 10px auto 20px;
+  max-width: 29ch;
+}
+.vault-art {
+  width: 112px;
+  position: relative;
+  margin: auto;
+}
+.vault-art img {
+  width: 100%;
+}
+.vault-art svg {
+  position: absolute;
+  bottom: 0;
+  right: -4px;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border-radius: 50%;
+  background: #1a2524;
+  border: 1px solid #477061;
+  color: var(--green);
+}
+.vault small {
+  margin-top: 16px;
+  font-size: 0.78rem;
+}

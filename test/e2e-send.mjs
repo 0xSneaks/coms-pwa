@@ -74,8 +74,9 @@ try {
 
   await page.goto(env.ORIGIN);
   await page.click('[data-action=Missions]');
-  gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → b] example · Private test record',sha:'fixture'});
+  gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → codex] owner-test · Private test record',sha:'fixture'});
   gh.files.get('BOARD.md').text=gh.files.get('BOARD.md').text.replace('---','- [sneaks → all] general · ROLL CALL · OPEN · 2026-10-25 → [order](orders/2026-10-25_0100_abcdef012345.md) · codex ✓ check 01:15 ET\n---');
+  check('no private data before unlock', !/private signal|Private test record/.test(await page.content()));
   await page.click('[data-action=unlock]');
   await page.waitForSelector('[data-action=lock]');
   check('owner ticket readable after verification', (await page.innerText('#list')).includes('Private test record'));
@@ -83,12 +84,27 @@ try {
   await page.click('[data-action="inspect:codex"]');
   await page.click('dialog summary');
   check('owner sees board evidence in inspector', (await page.innerText('dialog')).includes('owner-test'));
+  await page.click('dialog .related');
+  check('inspector opens private ticket', (await page.innerText('dialog')).includes('Private test record'));
   await page.click('dialog .close');
   await page.click('nav [data-action=Coms]');
+  await page.selectOption('#project-filter','owner-test');
+  check('unlocked project thread shows private handoff', (await page.innerText('#list')).includes('private signal'));
+  await page.locator('.message').first().click();
+  await page.click('[data-action="team:owner-test"]');
+  await page.fill('textarea','Local team test');
+  await page.click('[data-action=review]');
+  check('team draft cannot broadcast', await page.locator('#post').count()===0);
+  await page.click('#copy-draft');
+  await page.waitForFunction(()=>document.querySelector('dialog [role=status]').textContent.includes('Nothing sent'));
+  await page.click('dialog .close');
+  await page.click('[data-action=unread]');
+  check('opened event excluded from unread',await page.locator('.message').count()===0);
   await page.click('[data-action="calls:"]');
   check('check-in appears with exact owner order', (await page.innerText('dialog')).includes('01:15 ET') && (await page.getAttribute('dialog a','href')).endsWith('orders/2026-10-25_0100_abcdef012345.md'));
   await page.click('dialog .close');
   await page.click('[data-action=lock]');
+  check('lock clears feed, filters and tickets', !/private signal|Private test record|owner-test/.test(await page.content()));
   check('lock removes roll call history',await page.locator('[data-action="calls:"]').count()===0 && !(await page.content()).includes('abcdef012345'));
   await page.click('nav [data-action=Room]');
   await page.click('[data-action="inspect:codex"]');

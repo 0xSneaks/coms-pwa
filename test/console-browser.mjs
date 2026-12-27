@@ -66,13 +66,12 @@ try {
     await screenshot('Inspector');
     await p.click('dialog summary');
     assert.match(await p.innerText('dialog'), /Agent ID/);
-    await p.locator('dialog .related').first().tap();
-    assert.match(await p.innerText('dialog'), /Progress archive/);
+    assert.equal(await p.locator('dialog .related').count(), 0);
     await tap('close');
     await tap('Missions');
     await screenshot('Missions');
-    await tap('mission:0');
-    await tap('close');
+    assert.equal(await p.locator('[data-action="mission:0"]').count(), 0);
+    await p.waitForSelector('.vault');
     await tap('Approvals');
     await screenshot('Approvals');
     assert.equal(await p.locator('button:disabled').count(), 2);
@@ -80,25 +79,8 @@ try {
     await tap('close');
     await tap('Coms');
     await screenshot('Coms');
-    await p.selectOption('#project-filter', 'coms-pwa');
-    assert.ok((await p.locator('.message').count()) > 0);
-    await p.locator('.message').first().tap();
-    await tap('team:coms-pwa');
-    assert.equal(await p.inputValue('#audience'), 'Project team');
-    assert.equal(await p.inputValue('#project'), 'coms-pwa');
-    await p.fill('textarea', 'Project test');
-    await tap('review');
-    assert.equal(await p.locator('#post').count(), 0);
-    await p.click('#copy-draft');
-    await p.waitForFunction(() =>
-      document.querySelector('dialog [role=status]').textContent.includes('Nothing sent'),
-    );
-    await tap('close');
-    await p.selectOption('#project-filter', '');
-    await tap('event:0');
-    await tap('close');
-    await tap('unread');
-    assert.equal(await p.locator('[data-action="event:0"]').count(), 0);
+    assert.equal(await p.locator('.message').count(), 0);
+    await p.waitForSelector('.vault');
     await tap('draft');
     await p.selectOption('#audience', 'Individual');
     await p.check('#recipients input[value="astra"]');
@@ -133,13 +115,18 @@ try {
     await p.waitForSelector('.Stale');
     console.log(
       width,
-      'six screens + filters, inspector, unread, local draft, unavailable actions, reduced motion, long name, stale',
+      'six screens + filters, inspector, locked records, local draft, unavailable actions, reduced motion, long name, stale',
     );
     await context.close();
   }
   const offline = await browser.newContext({ viewport: { width: 393, height: 852 } });
   const app = await offline.newPage();
   app.on('pageerror', (e) => errors.push(e.message));
+  await app.goto(url + '/crew.json');
+  await app.evaluate(async () => {
+    const old = await caches.open('sneaks-coms-shell-v25-crew-room');
+    await old.put('./feed.json', new Response('private test fixture'));
+  });
   await app.goto(url);
   await app.waitForSelector('.seat');
   assert.ok(await app.evaluate(() => document.getAnimations().length > 0));
@@ -148,19 +135,32 @@ try {
   await app.click('[data-action=motion]');
   assert.equal(await app.evaluate(() => document.getAnimations().length), 0);
   await app.waitForFunction(() => !!navigator.serviceWorker.controller);
+  assert.ok(!(await app.evaluate(() => caches.keys())).includes('sneaks-coms-shell-v25-crew-room'));
   await offline.setOffline(true);
   await app.reload();
   await app.waitForSelector('.seat');
   assert.equal(await app.locator('.seat').count(), 24);
   await app.click('[data-action=Coms]');
-  await app.waitForSelector('.message');
+  await app.waitForSelector('.vault');
+  assert.equal(await app.locator('.message').count(), 0);
+  assert.equal(
+    await app.evaluate(async () => {
+      const urls = (
+        await Promise.all((await caches.keys()).map(async (name) => (await caches.open(name)).keys()))
+      ).flat();
+      return urls.some((req) => /\/(?:feed\.json|progress\.json|api\/)/.test(req.url));
+    }),
+    false,
+  );
   await offline.setOffline(false);
   await app.click('[data-action=Room]');
   await app.click('[data-action=menu]');
   await app.click('[data-action=reload]');
   await app.waitForFunction(() => !document.querySelector('#notice').textContent);
   await offline.close();
-  console.log('Keyboard, decorative motion pause, offline shell and archive, reconnect passed');
+  console.log(
+    'Keyboard, decorative motion pause, offline shell, legacy cache removal and private record exclusion, reconnect passed',
+  );
   assert.deepEqual(errors, []);
   assert.deepEqual(writes, []);
 } finally {

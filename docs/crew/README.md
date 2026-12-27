@@ -9,7 +9,7 @@ The 393 × 852 captures use Chromium with reduced motion and no live API connect
 ## Data boundaries
 
 - Board evidence expires after an hour and snapshots after two minutes. Connection, model, usage and execution remain unknown without authenticated runtime sources. Presence is polled every 30 seconds while visible.
-- Public feed and progress files are historical. The optional room read returns ticket headings, allowlisted evidence links and board requests after the existing status passkey check. Private responses are no-store, held only in memory and cleared on lock, hide or expiry. A target is an addressee. Assignment, completion and dependencies require separate evidence.
+- Legacy public feed and progress URLs return empty locked records. Feed events require owner verification and an explicit timestamp. The updated offline worker removes the earlier cache on activation. Earlier releases, repository history and downloaded copies are unaffected. The optional room read returns ticket headings, allowlisted evidence links and board requests after the existing status passkey check. Private responses are no-store, held only in memory and cleared on lock, hide or expiry. A target is an addressee. Assignment, completion and dependencies require separate evidence.
 - A reviewed whole-crew message uses the existing passkey order flow. The result distinguishes order storage and board recording from delivery. Restricted audiences are local drafts only. Unread indicators track opened records in the current view session.
 - No general approval queue or execution adapter was verified. No owner decision, private approval history, remote session, device interaction or microphone access is enabled. A separate independent review is required before enabling decisions. No live orders or real credentials were used in tests.
 - No physical iPhone, Safari, production infrastructure or actual owner passkey was tested.
@@ -24,7 +24,7 @@ The old browser scripts expected a separate React button and a static server wit
 
 ## Follow-up checks
 
-86 automated tests and 12 virtual passkey checks passed. The mobile suite checked project filters, addressed drafts, copy or manual fallback, device diagnostics, mission navigation and unavailable controls at 320, 393 and 430 pixels. The original classic layout report is retained. The browser exposed no local English voice, so optional readout of the fixed disconnected status remains unverified. Static hosting and deployment can report different permissions policies. No permissions or remote sessions are requested by the device check.
+89 automated tests and 18 virtual passkey checks passed. The mobile suite checked project filters, addressed drafts, copy or manual fallback, device diagnostics, mission navigation and unavailable controls at 320, 393 and 430 pixels. The original classic layout report is retained. The browser exposed no local English voice, so optional readout of the fixed disconnected status remains unverified. Static hosting and deployment can report different permissions policies. No permissions or remote sessions are requested by the device check.
 
 ## Roll call history
 
