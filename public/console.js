@@ -253,6 +253,7 @@ function roomView() {
       '<br>Received ' +
       date(received) +
       '</p>' +
+      checkIns() +
       btn('Coms', 'Recent records ' + icon('more'), 'wide') +
       '</section><div class="list-heading"><b>' +
       rows.length +
@@ -270,6 +271,39 @@ function roomView() {
     '</div>' +
     (!rows.length ? '<p>No matching agents.</p>' : '') +
     '<p>Portrait motion is decorative. Board records don’t establish a connection.</p>'
+  );
+}
+function checkIns(id) {
+  if (!unlocked) return '';
+  const calls = unlocked.calls?.filter((c) => !id || c.checked.some((mark) => mark.id === id));
+  if (!calls?.length) return id ? '' : '<p>Roll call · No matching order available</p>';
+  return btn('calls:' + (id || ''), icon('crew') + 'Roll call history ' + icon('more'), 'wide');
+}
+function showCalls(id) {
+  if (!unlocked?.calls) return;
+  const cards = unlocked.calls
+    .filter((c) => !id || c.checked.some((mark) => mark.id === id))
+    .map((c) => {
+      const marks = c.checked.filter((mark) => !id || mark.id === id);
+      return (
+        '<section class="card"><h3>' +
+        h(c.date) +
+        ' · ' +
+        h(c.time) +
+        ' ET</h3>' +
+        (marks.length
+          ? fields(Object.fromEntries(marks.map((m) => [m.id, m.at + ' ET'])))
+          : '<p>No check marks recorded.</p>') +
+        link(repo + 'blob/main/' + c.path, 'Open order') +
+        '</section>'
+      );
+    });
+  modal(
+    'Roll call history',
+    '<p>Board reports only · Read ' +
+      date(unlocked.observed) +
+      '. Times on check marks have no separate date. Agent identity, delivery and current availability remain unverified.</p>' +
+      cards.join(''),
   );
 }
 function inspect(id) {
@@ -294,6 +328,7 @@ function inspect(id) {
       bot(id) +
       '</div>' +
       btn('draft:' + id, icon('edit') + 'Draft for ' + h(a.name), 'wide bright') +
+      checkIns(id) +
       fields({ Connection: 'Unknown', Assignment: null, 'Last signal': date(event?.lastSeen) }) +
       '<details><summary>Agent details and sources</summary>' +
       fields({
@@ -426,6 +461,7 @@ function draw() {
         .join('');
   if (page === 'Coms')
     html =
+      checkIns() +
       (unlocked?.messages ? '<p>Owner board · ' + date(unlocked.observed) + '</p>' : '') +
       source() +
       events
@@ -723,6 +759,9 @@ document.addEventListener('click', (e) => {
       statsOpen = !statsOpen;
       draw();
       $('[data-action="stats"]').focus({ preventScroll: true });
+      break;
+    case 'calls':
+      showCalls(id);
       break;
     case 'inspect':
       inspect(id);

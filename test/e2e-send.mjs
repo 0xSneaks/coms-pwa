@@ -75,10 +75,16 @@ try {
   await page.goto(env.ORIGIN);
   await page.click('[data-action=Missions]');
   gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → b] example · Private test record',sha:'fixture'});
+  gh.files.get('BOARD.md').text=gh.files.get('BOARD.md').text.replace('---','- [sneaks → all] general · ROLL CALL · OPEN · 2026-10-25 → [order](orders/2026-10-25_0100_abcdef012345.md) · codex ✓ check 01:15 ET\n---');
   await page.click('[data-action=unlock]');
   await page.waitForSelector('[data-action=lock]');
   check('owner ticket readable after verification', (await page.innerText('#list')).includes('Private test record'));
+  await page.click('nav [data-action=Coms]');
+  await page.click('[data-action="calls:"]');
+  check('check-in appears with exact owner order', (await page.innerText('dialog')).includes('01:15 ET') && (await page.getAttribute('dialog a','href')).endsWith('orders/2026-10-25_0100_abcdef012345.md'));
+  await page.click('dialog .close');
   await page.click('[data-action=lock]');
+  check('lock removes roll call history',await page.locator('[data-action="calls:"]').count()===0 && !(await page.content()).includes('abcdef012345'));
   check('locked ticket removed from DOM', !(await page.content()).includes('Private test record'));
   await page.click('[data-action=Coms]');
   await page.click('[data-action=draft]');
