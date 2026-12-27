@@ -2,14 +2,14 @@
 
 The default route opens the new shell. Settings links to the classic room, command composer and roll call. The original passkey enrollment and specialized approval routes remain separate. The app adds no production dependencies.
 
-[Before](Before.png) · [Room](Room.png) · [Command](Command.png) · [Agent inspector](Inspector.png) · [Missions](Missions.png) · [Approvals](Approvals.png) · [Coms](Coms.png) · [Control](Control.png)
+[Before](Before.png) · [Room](Room.png) · [Command](Command.png) · [Agent inspector](Inspector.png) · [Missions](Missions.png) · [Approvals](Approvals.png) · [Coms](Coms.png) · [Control](Control.png) · [Device check](Device.png)
 
 The 393 × 852 captures use Chromium with reduced motion and no live API connection. Before shows main at 543a8900018f81f696fdd3602628d6e7990d5c22. The new room uses original offline Blender renders of the 24 roster identities, with decorative CSS motion. The retirement marker in AGENTS-ROSTER takes precedence over an old roll call signature.
 
 ## Data boundaries
 
 - Board evidence expires after an hour and snapshots after two minutes. Connection, model, usage and execution remain unknown without authenticated runtime sources. Presence is polled every 30 seconds while visible.
-- Public feed and progress files are historical. The optional room read returns ticket headings and board requests after the existing status passkey check. Private responses are no-store, held only in memory and cleared on lock, hide or expiry. A target is an addressee. Assignment, completion and dependencies require separate evidence.
+- Public feed and progress files are historical. The optional room read returns ticket headings, allowlisted evidence links and board requests after the existing status passkey check. Private responses are no-store, held only in memory and cleared on lock, hide or expiry. A target is an addressee. Assignment, completion and dependencies require separate evidence.
 - A reviewed whole-crew message uses the existing passkey order flow. The result distinguishes order storage and board recording from delivery. Restricted audiences are local drafts only. Unread indicators track opened records in the current view session.
 - No general approval queue or execution adapter was verified. No owner decision, private approval history, remote session, device interaction or microphone access is enabled. A separate independent review is required before enabling decisions. No live orders or real credentials were used in tests.
 - No physical iPhone, Safari, production infrastructure or actual owner passkey was tested.
@@ -21,3 +21,7 @@ Run npm ci, npm run check and npm test. Run node --test --test-isolation=none te
 [Full results](results.txt) · [Classic responsive checks](../art-verification.json)
 
 The old browser scripts expected a separate React button and a static server with a working presence API. They now exercise the actual Check button with input and an explicit empty presence fixture. Browser tests cover the classic route and new shell separately.
+
+## Follow-up checks
+
+84 automated tests and 8 virtual passkey checks passed. The mobile suite checked project filters, addressed drafts, copy or manual fallback, device diagnostics, mission navigation and unavailable controls at 320, 393 and 430 pixels. The original classic layout report is retained. The browser exposed no local English voice, so optional readout of the fixed disconnected status remains unverified. Static hosting and deployment can report different permissions policies. No permissions or remote sessions are requested by the device check.

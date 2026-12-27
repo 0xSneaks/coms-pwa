@@ -702,7 +702,8 @@ textarea::placeholder {
 article details {
   border-block: 1px solid var(--line);
 }
-article summary {
+article summary,
+.card summary {
   padding: 13px 0;
   font-size: 0.91rem;
   cursor: pointer;
@@ -717,4 +718,12 @@ article .badge {
 .related {
   text-align: left;
   justify-content: space-between;
+}
+#project-filter {
+  width: 52%;
+  font-size: 0.9rem;
+}
+#tools .spread .plain {
+  padding-inline: 0;
+  font-size: 0.8rem;
 }

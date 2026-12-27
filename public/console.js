@@ -1,6 +1,17 @@
 import { fetchStatus } from './status.js';
 import { sendOrder } from './send.js';
-import { states, signal, accept, valid, missionState, receipt, ttl } from './records.js';
+import {
+  eventTime,
+  milestone,
+  addressedTo,
+  states,
+  signal,
+  accept,
+  valid,
+  missionState,
+  receipt,
+  ttl,
+} from './records.js';
 
 const $ = (s) => document.querySelector(s);
 const h = (value) =>
@@ -165,7 +176,19 @@ function layout() {
           ownerButton() +
           '</div>' +
           search('Search threads', [...new Set(events.map((e) => e.kind))]) +
-          btn('unread', 'Unread only <span class="toggle"></span>', 'plain', 'aria-pressed="' + unread + '"')
+          '<div class="spread"><select id="project-filter" aria-label="Project thread"><option value="">All projects</option>' +
+          [...new Set(events.map(projectOf).filter(Boolean))]
+            .sort()
+            .map((project) => '<option>' + h(project) + '</option>')
+            .join('') +
+          '</select>' +
+          btn(
+            'unread',
+            'Unread only <span class="toggle"></span>',
+            'plain',
+            'aria-pressed="' + unread + '"',
+          ) +
+          '</div>'
         : '';
   $('#notice').textContent = '';
   draw();
@@ -252,8 +275,15 @@ function roomView() {
 function inspect(id) {
   const a = find(id),
     { state, event } = evidence(id);
-  const related = missions.filter((t) => [t.author, t.target].includes(id));
-  const history = events.filter((e) => e.who === id);
+  const related = missions.filter((t) => addressedTo(t, id));
+  const history = events.filter(
+    (e) =>
+      e.who === id ||
+      e.what
+        .match(/→ ([^\]]+)\]/)?.[1]
+        .split(/,\s*/)
+        .includes(id),
+  );
   modal(
     a.name,
     '<div class="hero"><div>' +
@@ -298,6 +328,7 @@ function missionCard(t, i) {
     badge(t.status, t.status === 'Blocked' || !t.number) +
     '</div>' +
     (paper ? badge('Paper only') : '') +
+    (t.measure ? '<p>Archived · ' + h(t.measure) + '</p>' : '') +
     (t.number ? '<p>' + h(t.title) + '</p>' : '') +
     '<div class="spread"><div class="person">' +
     (find(id) ? bot(id) : '') +
@@ -311,7 +342,17 @@ function missionCard(t, i) {
   );
 }
 function missionDetail(t) {
-  const slug = /^[a-z0-9-]+$/.test(t.project) ? t.project : null;
+  const slug = t.project && /^[a-z0-9-]+$/.test(t.project) ? t.project : null;
+  const links = (t.links || [])
+    .map((path) => {
+      if (/^handoffs\/[\w-]+\.md$/.test(path))
+        return link(repo + 'blob/main/' + path, 'Handoff · ' + path.slice(9, 19));
+      const match = /^https:\/\/github\.com\/0xSneaks\/([\w-]+)\/(pull|issues)\/(\d+)$/.exec(path);
+      return match
+        ? link(path, match[1] + ' · ' + (match[2] === 'pull' ? 'PR' : 'Issue') + ' #' + match[3])
+        : '';
+    })
+    .join('');
   modal(
     t.title,
     fields({
@@ -320,6 +361,7 @@ function missionDetail(t) {
       'Filed by': t.author,
       'Addressed to': t.target,
       'Recorded wording': t.note,
+      ...(t.measure ? { 'Archived measure': t.measure } : {}),
       Owner: t.number ? null : t.owner,
       Priority: null,
       Dependencies: null,
@@ -327,13 +369,16 @@ function missionDetail(t) {
       'Verified completion': null,
       Source: t.number ? 'AI COMS · TICKETS.md' : 'AI COMS · progress.json',
       Observed: date(t.observed),
+      ...(!t.number ? { 'Board file SHA': progressData?.boardSha } : {}),
     }) +
       '<p>Check the source for ownership and dependencies before acting.</p>' +
       link(
         repo + 'blob/main/' + (t.number ? 'TICKETS.md#L' + t.line : 'BOARD.md'),
         'Open ' + (t.number ? 'ticket registry' : 'board'),
       ) +
+      links +
       (slug ? link(repo + 'blob/main/projects/' + slug + '.md', 'Check project file') : '') +
+      (slug ? btn('team:' + slug, 'Draft for project team', 'wide bright') : '') +
       btn('thread:' + (slug || t.title), 'Search communications', 'wide'),
   );
 }
@@ -346,7 +391,7 @@ function message(e) {
       '</strong><small>' +
       h(e.kind) +
       ' · ' +
-      date(e.at) +
+      eventTime(e) +
       '</small><span class="excerpt">' +
       h(e.what) +
       '</span></div>' +
@@ -386,7 +431,10 @@ function draw() {
       events
         .filter(
           (e) =>
-            (!unread || !seen.has(e)) && matches(e.what, e.who) && (!selected() || selected() === e.kind),
+            (!$('#project-filter').value || projectOf(e) === $('#project-filter').value) &&
+            (!unread || !seen.has(e)) &&
+            matches(e.what, e.who) &&
+            (!selected() || selected() === e.kind),
         )
         .map(message)
         .join('');
@@ -401,6 +449,7 @@ function approval() {
     '<section class="card"><div class="alert">' +
     icon('lock') +
     'Inbox unavailable</div><h3>Request review</h3><p>No verified approval service is connected. Pending count and history are unknown.</p>' +
+    '<details><summary>Required decision fields</summary>' +
     fields({
       'Request ID': null,
       Requester: null,
@@ -413,8 +462,61 @@ function approval() {
       Consequences: null,
       State: null,
     }) +
+    '</details>' +
+    fields({ 'Owner verification': 'Unavailable', 'Decision audit': 'Unknown', Execution: 'Disabled' }) +
     '<div class="bar"><button disabled>Deny</button><button disabled>Approve</button></div></section>' +
     btn('rules', 'Review safeguards ' + icon('more'), 'wide')
+  );
+}
+// Probe only local interface availability. No media or permission requests.
+function deviceReport() {
+  const api = (value) => (typeof value === 'function' ? 'Detected' : 'Unavailable');
+  const policy = document.permissionsPolicy || document.featurePolicy;
+  const mic = policy?.allowsFeature?.('microphone');
+  const voice = window.speechSynthesis?.getVoices().find((v) => v.localService && /^en[-_]/i.test(v.lang));
+  modal(
+    'Device check',
+    '<p>Browser features only. No permission was requested.</p>' +
+      fields({
+        'Secure context': window.isSecureContext ? 'Yes' : 'No',
+        'Passkey API': api(window.PublicKeyCredential),
+        'Screen capture API': api(navigator.mediaDevices?.getDisplayMedia),
+        'Microphone policy': mic === false ? 'Blocked' : mic === true ? 'Permission required' : 'Unknown',
+        'Local English voice': voice?.name || 'Unavailable',
+        'Authorized session': 'None',
+        'Remote input': 'Unavailable',
+      }) +
+      '<p>Pairing, session selection and remote actions need an authorized provider and device consent. Native iOS control is unverified.</p>' +
+      (voice
+        ? '<button class="wide" id="read-status">Read connection status aloud</button><p role="status"></p>'
+        : ''),
+  );
+  if (!voice) return;
+  const read = $('#read-status');
+  const speech = new SpeechSynthesisUtterance(
+    'Crew Room. No device connected. Remote control is unavailable.',
+  );
+  speech.voice = voice;
+  const reset = () => {
+    read.textContent = 'Read connection status aloud';
+    read.disabled = false;
+  };
+  speech.onend = reset;
+  speech.onerror = () => {
+    reset();
+    read.nextElementSibling.textContent = 'Local playback unavailable.';
+  };
+  read.onclick = () => {
+    read.disabled = true;
+    read.textContent = 'Reading status…';
+    window.speechSynthesis.speak(speech);
+  };
+  $('dialog').addEventListener(
+    'close',
+    () => {
+      if (read.disabled) window.speechSynthesis.cancel();
+    },
+    { once: true },
   );
 }
 function control() {
@@ -431,7 +533,7 @@ function control() {
     'Talk to crew</button>' +
     '<div class="bar"><button disabled>Pause</button><button disabled>Emergency stop</button></div></div>' +
     '<p class="center">No authorized sessions · Consent required</p>' +
-    btn('limits', 'Session requirements ' + icon('more'), 'wide')
+    btn('limits', 'Check device capabilities ' + icon('more'), 'wide')
   );
 }
 function records() {
@@ -443,6 +545,7 @@ function records() {
       author: t.owner?.toLowerCase(),
       status: 'Unknown',
       note: t.status,
+      measure: milestone(t.progress),
       observed: progressData.generatedAt,
     }));
   const board = (unlocked?.messages || []).map((what) => ({
@@ -554,7 +657,7 @@ function review() {
     btn('edit', 'Edit draft') +
     (all
       ? '<p>Posts a crew-wide order to AI COMS.</p><button class="wide bright" id="post">Verify & post to all</button>'
-      : '<p>Local only · No private transport</p><button disabled>Send</button>') +
+      : '<p>Local draft only. Copying places this text on your device clipboard. No delivery.</p><button class="wide" id="copy-draft">Copy addressed draft</button>') +
     '<p role="status"></p>';
   const form = $('article');
   const body = document.createElement('div');
@@ -564,6 +667,21 @@ function review() {
     box.replaceWith(...body.childNodes);
     $('textarea').focus();
   };
+  if (!all)
+    $('#copy-draft').onclick = async () => {
+      const payload = 'To: ' + audience + ' · Project: ' + project + '\n' + text;
+      const output = box.querySelector('[role=status]');
+      try {
+        await navigator.clipboard.writeText(payload);
+        output.textContent = 'Copied locally. Nothing sent.';
+      } catch {
+        const area = document.createElement('textarea');
+        area.readOnly = true;
+        area.value = payload;
+        output.replaceChildren('Select and copy manually. Nothing sent.', area);
+        area.select();
+      }
+    };
   if (all)
     $('#post').onclick = async () => {
       box.querySelectorAll('button').forEach((b) => (b.disabled = true));
@@ -609,6 +727,12 @@ document.addEventListener('click', (e) => {
     case 'inspect':
       inspect(id);
       break;
+    case 'team':
+      draft();
+      $('#project').value = id;
+      $('#audience').value = 'Project team';
+      $('#audience').onchange();
+      break;
     case 'draft':
       draft(id);
       break;
@@ -622,7 +746,8 @@ document.addEventListener('click', (e) => {
       $('dialog').close();
       unread = false;
       navigate('Coms');
-      $('input[type=search]').value = id;
+      if (events.some((e) => projectOf(e) === id)) $('#project-filter').value = id;
+      else $('input[type=search]').value = id;
       draw();
       break;
     case 'event': {
@@ -636,12 +761,16 @@ document.addEventListener('click', (e) => {
           fields({
             Type: record.kind,
             Project: projectOf(record),
-            Timestamp: date(record.at),
+            Timestamp: eventTime(record),
             Source: record.kind === 'Board' ? 'Owner board' : 'feed.json',
+            ...(record.kind !== 'Board' ? { 'Board file SHA': feed?.boardSha } : {}),
             Delivery: null,
             ACK: null,
           }) +
           link(repo + 'blob/main/BOARD.md', 'AI COMS board') +
+          (projectOf(record)
+            ? btn('team:' + projectOf(record), 'Draft for project team', 'wide bright')
+            : '') +
           (projectOf(record) ? btn('thread:' + projectOf(record), 'Project thread', 'wide') : '') +
           btn('thread:' + record.who, 'Related records', 'wide'),
       );
@@ -696,10 +825,7 @@ document.addEventListener('click', (e) => {
       );
       break;
     case 'limits':
-      modal(
-        'Session requirements',
-        '<p>Device pairing, agent selection, viewing, sharing, remote input and stop controls require a verified session provider and explicit consent. No provider is connected.</p><p>Microphone access is disabled by site policy. Native iOS control is unverified.</p>',
-      );
+      deviceReport();
       break;
   }
 });

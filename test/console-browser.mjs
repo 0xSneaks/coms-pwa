@@ -80,6 +80,21 @@ try {
     await tap('close');
     await tap('Coms');
     await screenshot('Coms');
+    await p.selectOption('#project-filter', 'coms-pwa');
+    assert.ok((await p.locator('.message').count()) > 0);
+    await p.locator('.message').first().tap();
+    await tap('team:coms-pwa');
+    assert.equal(await p.inputValue('#audience'), 'Project team');
+    assert.equal(await p.inputValue('#project'), 'coms-pwa');
+    await p.fill('textarea', 'Project test');
+    await tap('review');
+    assert.equal(await p.locator('#post').count(), 0);
+    await p.click('#copy-draft');
+    await p.waitForFunction(() =>
+      document.querySelector('dialog [role=status]').textContent.includes('Nothing sent'),
+    );
+    await tap('close');
+    await p.selectOption('#project-filter', '');
     await tap('event:0');
     await tap('close');
     await tap('unread');
@@ -95,6 +110,9 @@ try {
     await screenshot('Control');
     assert.equal(await p.locator('button:disabled').count(), 4);
     await tap('limits');
+    assert.match(await p.innerText('dialog'), /Secure context/);
+    assert.match(await p.innerText('dialog'), /Authorized session/);
+    await screenshot('Device');
     await tap('close');
     const crew = JSON.parse(await readFile('public/crew.json'));
     crew.agents[0].name = 'Long'.repeat(35);

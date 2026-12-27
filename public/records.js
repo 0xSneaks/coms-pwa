@@ -50,3 +50,30 @@ export function receipt(result) {
     ' · Delivery and ACK unknown'
   );
 }
+
+// The archive builder assigns noon to date-only records. Never show that as an observed time.
+export function eventTime(e) {
+  if (e.kind === 'released' || e.kind === 'closed') {
+    const day =
+      e.kind === 'released'
+        ? /RELEASED (\d{4}-\d\d-\d\d)/.exec(e.what)?.[1]
+        : /\d{4}-\d\d-\d\d/.exec(e.what)?.[0];
+    return day || 'Unknown';
+  }
+  if (!valid(e.at)) return 'Unknown';
+  return new Date(e.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+export function milestone(p) {
+  return Number.isSafeInteger(p?.done) &&
+    Number.isSafeInteger(p.total) &&
+    p.total > 0 &&
+    p.done >= 0 &&
+    p.done <= p.total &&
+    typeof p.label === 'string' &&
+    p.label.trim()
+    ? p.done + ' of ' + p.total + ' · ' + p.label
+    : null;
+}
+export function addressedTo(record, id) {
+  return [record.target, record.author].some((list) => list?.split(/,\s*/).includes(id));
+}
