@@ -2,7 +2,7 @@
 
 The default route opens the new shell. Settings links to the classic room, command composer and roll call. The original passkey enrollment and specialized approval routes remain separate. The app adds no production dependencies.
 
-[Before](Before.png) · [Room](Room.png) · [Command](Command.png) · [Missions](Missions.png) · [Approvals](Approvals.png) · [Coms](Coms.png) · [Control](Control.png)
+[Before](Before.png) · [Room](Room.png) · [Command](Command.png) · [Agent inspector](Inspector.png) · [Missions](Missions.png) · [Approvals](Approvals.png) · [Coms](Coms.png) · [Control](Control.png)
 
 The 393 × 852 captures use Chromium with reduced motion and no live API connection. Before shows main at 543a8900018f81f696fdd3602628d6e7990d5c22. The new room uses original offline Blender renders of the 24 roster identities, with decorative CSS motion. The retirement marker in AGENTS-ROSTER takes precedence over an old roll call signature.
 

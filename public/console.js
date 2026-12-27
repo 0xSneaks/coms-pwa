@@ -52,7 +52,9 @@ let roster = [],
   unlocked,
   expiry,
   generation = 0;
-let lastPoll = 0;
+let lastPoll = 0,
+  alphabetical = false,
+  statsOpen = false;
 let page = 'Room',
   mode = 'Crew',
   events = [],
@@ -193,10 +195,23 @@ function roomView() {
   const rows = roster.filter(
     (a) => matches(a.name, a.role, a.id) && (!selected() || selected() === evidence(a.id).state),
   );
+  if (!grid && alphabetical) rows.sort((a, b) => a.name.localeCompare(b.name));
   const count = (state) => roster.filter((a) => evidence(a.id).state === state).length;
   const panel = grid
     ? ''
-    : '<div class="metrics">' +
+    : '<div class="command-strip">' +
+      btn(
+        'stats',
+        icon('signal') + 'AI COMS · ' + (failed ? 'Unavailable' : archive(snapshot)),
+        'source-toggle',
+        'aria-expanded="' + statsOpen + '" aria-controls="stats"',
+      ) +
+      btn('sort', 'A–Z', '', 'aria-label="Sort by name" aria-pressed="' + alphabetical + '"') +
+      btn('reload', icon('refresh'), '', 'aria-label="Refresh"') +
+      '</div>' +
+      '<section id="stats" ' +
+      (statsOpen ? '' : 'hidden') +
+      '><div class="metrics">' +
       ['Connected', ...states]
         .map(
           (k) => '<span>' + k + '<b>' + (['Unknown', 'Stale'].includes(k) ? count(k) : '—') + '</b></span>',
@@ -209,14 +224,20 @@ function roomView() {
         'blocked',
         'Blocked · ' + (unlocked?.tickets?.filter((t) => missionState(t) === 'Blocked').length ?? '—'),
       ) +
-      btn('reload', icon('refresh'), '', 'aria-label="Refresh"') +
       '</div>' +
       '<p>AI COMS · ' +
       (failed ? 'Refresh failed' : date(snapshot?.generatedAt)) +
       '<br>Received ' +
       date(received) +
       '</p>' +
-      btn('Coms', 'Recent records ' + icon('more'), 'wide');
+      btn('Coms', 'Recent records ' + icon('more'), 'wide') +
+      '</section><div class="list-heading"><b>' +
+      rows.length +
+      ' of ' +
+      roster.length +
+      ' agents</b>' +
+      btn('stats', statsOpen ? 'Hide counts' : 'Show counts', 'plain') +
+      '</div>';
   return (
     panel +
     '<div class="' +
@@ -231,36 +252,39 @@ function roomView() {
 function inspect(id) {
   const a = find(id),
     { state, event } = evidence(id);
+  const related = missions.filter((t) => [t.author, t.target].includes(id));
+  const history = events.filter((e) => e.who === id);
   modal(
     a.name,
-    '<div class="hero"><p>' +
+    '<div class="hero"><div>' +
+      badge(state, state === 'Stale') +
+      '<p>' +
       h(a.role) +
-      '</p>' +
+      '</p></div>' +
       bot(id) +
       '</div>' +
+      btn('draft:' + id, icon('edit') + 'Draft for ' + h(a.name), 'wide bright') +
+      fields({ Connection: 'Unknown', Assignment: null, 'Last signal': date(event?.lastSeen) }) +
+      '<details><summary>Agent details and sources</summary>' +
       fields({
         'Agent ID': id,
-        Evidence: state,
-        Connection: 'Unknown',
         'Model / provider': null,
         Capabilities: null,
         Usage: null,
-        Assignment: null,
         'Board claim': event?.claim,
-        'Last record': date(event?.lastSeen),
         Source: event?.source,
         Received: date(received),
-        'Mission records': missions
-          .filter((t) => [t.author, t.target].includes(id))
-          .map((t) => t.title)
-          .join(', '),
       }) +
-      btn('draft:' + id, 'Draft for ' + h(a.name), 'wide') +
+      '</details><h3>Mission records</h3>' +
+      (related
+        .map((t) => btn('mission:' + missions.indexOf(t), h(t.title) + icon('more'), 'wide related'))
+        .join('') || '<p>No linked records in loaded sources.</p>') +
       '<h3>Communication history</h3>' +
-      (events
-        .filter((e) => e.who === id)
-        .map(message)
-        .join('') || '<p>Unknown</p>'),
+      (history.length
+        ? (unlocked?.messages ? '<p>Owner board · ' + date(unlocked.observed) + '</p>' : '') +
+          source() +
+          history.map(message).join('')
+        : '<p>No records in loaded sources.</p>'),
   );
 }
 function missionCard(t, i) {
@@ -571,6 +595,16 @@ document.addEventListener('click', (e) => {
   switch (k) {
     case 'close':
       $('dialog').close();
+      break;
+    case 'sort':
+      alphabetical = !alphabetical;
+      draw();
+      $('[data-action="sort"]').focus({ preventScroll: true });
+      break;
+    case 'stats':
+      statsOpen = !statsOpen;
+      draw();
+      $('[data-action="stats"]').focus({ preventScroll: true });
       break;
     case 'inspect':
       inspect(id);

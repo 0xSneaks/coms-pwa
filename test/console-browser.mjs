@@ -26,7 +26,7 @@ try {
     });
     const tap = (key) =>
       p
-        .locator('[data-action="' + key + '"]')
+        .locator('[data-action="' + key + '"]:visible')
         .first()
         .tap();
     const screenshot = async (name) => {
@@ -53,9 +53,21 @@ try {
     await tap('close');
     await tap('Command');
     await screenshot('Command');
+    await tap('stats');
+    assert.ok(await p.isVisible('#stats'));
+    await tap('stats');
+    await tap('sort');
+    assert.equal(await p.locator('.row strong').first().innerText(), 'Astra');
+    assert.equal(await p.locator('.row strong').nth(1).innerText(), 'Beam');
+    await tap('sort');
     await p.fill('input', 'Codex');
     assert.ok((await p.locator('.row').count()) >= 1);
     await tap('inspect:codex');
+    await screenshot('Inspector');
+    await p.click('dialog summary');
+    assert.match(await p.innerText('dialog'), /Agent ID/);
+    await p.locator('dialog .related').first().tap();
+    assert.match(await p.innerText('dialog'), /Progress archive/);
     await tap('close');
     await tap('Missions');
     await screenshot('Missions');
