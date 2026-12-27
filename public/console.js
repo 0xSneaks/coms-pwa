@@ -85,7 +85,9 @@ document.addEventListener(
   },
   true,
 );
-const evidence = (id) => signal(snapshot, id, failed);
+const evidence = (id) =>
+  unlocked?.presence ? signal(unlocked.presence, id, false) : signal(snapshot, id, failed);
+const presenceLabel = () => (unlocked?.presence ? 'Owner board' : failed ? 'Unavailable' : archive(snapshot));
 const projectOf = (e) => e.what?.match(/\] ([a-z0-9-]+) · /i)?.[1];
 const archive = (source = feed) =>
   !valid(source?.generatedAt)
@@ -225,7 +227,7 @@ function roomView() {
     : '<div class="command-strip">' +
       btn(
         'stats',
-        icon('signal') + 'AI COMS · ' + (failed ? 'Unavailable' : archive(snapshot)),
+        icon('signal') + 'AI COMS · ' + presenceLabel(),
         'source-toggle',
         'aria-expanded="' + statsOpen + '" aria-controls="stats"',
       ) +
@@ -249,10 +251,17 @@ function roomView() {
       ) +
       '</div>' +
       '<p>AI COMS · ' +
-      (failed ? 'Refresh failed' : date(snapshot?.generatedAt)) +
+      (unlocked?.presence
+        ? date(unlocked.observed)
+        : failed
+          ? 'Unlock for private records'
+          : date(snapshot?.generatedAt)) +
       '<br>Received ' +
-      date(received) +
+      date(unlocked?.received || received) +
       '</p>' +
+      '<div class="stack">' +
+      ownerButton() +
+      '</div>' +
       checkIns() +
       btn('Coms', 'Recent records ' + icon('more'), 'wide') +
       '</section><div class="list-heading"><b>' +
@@ -337,8 +346,9 @@ function inspect(id) {
         Capabilities: null,
         Usage: null,
         'Board claim': event?.claim,
+        'Last recorded project': event?.project,
         Source: event?.source,
-        Received: date(received),
+        Received: date(unlocked?.received || received),
       }) +
       '</details><h3>Mission records</h3>' +
       (related
@@ -612,7 +622,8 @@ async function unlock() {
       (!data.tickets && !data.messages)
     )
       throw Error();
-    unlocked = data;
+    if (data.presence && !accept(null, data.presence)) throw Error();
+    unlocked = { ...data, received: new Date().toISOString() };
     records();
     layout();
     expiry = setTimeout(lock, ttl - (Date.now() - Date.parse(data.observed)));

@@ -2,16 +2,16 @@
 > sneaks-coms-pwa@0.1.0 check
 > node --check public/console.js && node --check public/records.js && node --check public/app.js && node --check public/sw.js && node --check public/send.js && node --check public/setup.js && node --check public/status.js && node --check public/rollcall.js && node --check public/kalshi-approve.js && node --check api/kalshi-approve.js && node --check api/rollcall.js && node --check api/order.js && node --check api/status.js && node --check api/presence.js && node --check api/passkey/register.js && node --test test/*.test.mjs
 
-✔ test/broadcast.test.mjs (83.191037ms)
-✔ test/crew-evidence.test.mjs (74.212533ms)
-✔ test/kalshi-approve.test.mjs (516.769509ms)
-✔ test/kalshi-session-grant.test.mjs (451.672412ms)
-✔ test/presence.test.mjs (814.94755ms)
-✔ test/records.test.mjs (100.278941ms)
-✔ test/rollcall.test.mjs (419.849322ms)
-✔ test/roster.test.mjs (109.21891ms)
-✔ test/send.test.mjs (394.381934ms)
-✔ test/status.test.mjs (330.661421ms)
+✔ test/broadcast.test.mjs (293.095448ms)
+✔ test/crew-evidence.test.mjs (179.005958ms)
+✔ test/kalshi-approve.test.mjs (579.41072ms)
+✔ test/kalshi-session-grant.test.mjs (410.859472ms)
+✔ test/presence.test.mjs (240.014339ms)
+✔ test/records.test.mjs (51.432955ms)
+✔ test/rollcall.test.mjs (255.17237ms)
+✔ test/roster.test.mjs (69.75275ms)
+✔ test/send.test.mjs (301.52066ms)
+✔ test/status.test.mjs (330.691056ms)
 ℹ tests 10
 ℹ suites 0
 ℹ pass 10
@@ -19,21 +19,21 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3315.634385
+ℹ duration_ms 2742.465731
 
 > sneaks-coms-pwa@0.1.0 test
 > node --test test/*.test.mjs
 
-✔ test/broadcast.test.mjs (80.584426ms)
-✔ test/crew-evidence.test.mjs (92.954956ms)
-✔ test/kalshi-approve.test.mjs (280.000495ms)
-✔ test/kalshi-session-grant.test.mjs (292.889643ms)
-✔ test/presence.test.mjs (397.936723ms)
-✔ test/records.test.mjs (115.92558ms)
-✔ test/rollcall.test.mjs (423.498363ms)
-✔ test/roster.test.mjs (170.554419ms)
-✔ test/send.test.mjs (793.834313ms)
-✔ test/status.test.mjs (377.770208ms)
+✔ test/broadcast.test.mjs (59.803665ms)
+✔ test/crew-evidence.test.mjs (73.100518ms)
+✔ test/kalshi-approve.test.mjs (264.699732ms)
+✔ test/kalshi-session-grant.test.mjs (398.172743ms)
+✔ test/presence.test.mjs (277.855838ms)
+✔ test/records.test.mjs (57.544756ms)
+✔ test/rollcall.test.mjs (264.485522ms)
+✔ test/roster.test.mjs (67.534276ms)
+✔ test/send.test.mjs (310.611882ms)
+✔ test/status.test.mjs (289.250393ms)
 ℹ tests 10
 ℹ suites 0
 ℹ pass 10
@@ -41,103 +41,104 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3042.669865
-✔ broadcast: fan-out receipts, stalled honest, spread measured (3.008529ms)
-✔ broadcast: filter after — inform ack-only, task first claim wins (0.204176ms)
-✔ stalled: ACK timeout marks stalled, retry only stalled idempotent (0.685037ms)
-✔ stalled: exhausted retries escalate/block, persisted state restores (0.505758ms)
-✔ fresh snapshot: source + age labels, future lastSeen is Unknown and not live (30.323626ms)
-✔ failed refresh marks presence STALE instead of keeping the last picture (1.843032ms)
-✔ future or out-of-order snapshots are rejected, never shown as fresh (4.842447ms)
-✔ hash matches kalshi-trader gates.intent_hash exactly (vectors from the Python CLI) (1.025998ms)
-✔ Face ID -> signature that verifies with the public key over the CLI message (63.499911ms)
-✔ the response and the drop never contain the private key (20.01139ms)
-✔ order changed after Face ID was requested -> refused, nothing signed (3.37007ms)
-✔ no Face ID / wrong passkey / bad token -> refused (3.593726ms)
-✔ expired challenge -> refused (1.726267ms)
-✔ over the $25 cap -> not signed, even before Face ID (0.914601ms)
-✔ second approval for the same order -> 409 (create-only drop) (11.0495ms)
-✔ bad intents and non-prod are refused (3.232335ms)
-✔ not set up -> 503; cross-site -> 403 (1.717734ms)
-✔ canonical message matches Python json.dumps shape (0.301622ms)
-✔ scheduled future window is accepted as parameters (0.705036ms)
-✔ Face ID -> signed grant drop that verifies (4.563379ms)
-✔ tampered amounts after Face ID request are refused (1.465507ms)
-✔ over-ceiling per-order amount is not signed (0.628772ms)
-✔ over-ceiling session cap is not signed (F3) (0.777706ms)
-✔ crewIdFor maps board tags onto roster ids (0.326209ms)
-✔ etToDate is DST-aware for America/New_York (1.202782ms)
-✔ claims skip struck-through and undated lines, keep dates (1.126849ms)
-✔ latest handoffs: newest line per agent wins, ~times parse (0.796063ms)
-✔ state windows (0.22022ms)
-✔ buildPresence merges filenames, latest lines and claims (3.706906ms)
-✔ handler: same-origin GET, cached, no token leak (5.212502ms)
-✔ handler: refuses cross-site, wrong origin, non-GET, missing token (0.591807ms)
-✔ handler: fails soft when GitHub is down (0.595051ms)
-✔ board-wide + commit activity give honest ages to every crew id (0.957285ms)
-✔ ping log lights roster models that never post to the board (0.573729ms)
-✔ latest handoffs: current bracket format, filename time, author only (0.929213ms)
-✔ board activity: paperclip/opencode tags and handoff filename times (0.521561ms)
-✔ betty is a crew id (relay seat, audit author) (0.315082ms)
-✔ handoff never establishes activity, missing data remains unknown (0.248362ms)
-✔ reject future and regressing sources (0.214141ms)
-✔ mission classification uses registry markers, not prose (0.542813ms)
-✔ no delivery claim with or without a board receipt (0.385167ms)
-✔ ticket evidence accepts only owner issue, PR or handoff paths (0.438016ms)
-✔ date-only releases do not invent a time and invalid measures are suppressed (0.228873ms)
-✔ start: Face ID -> one ROLL CALL order on the board + a watch pass (4.903489ms)
-✔ the loop closes: agents append ✓ check, poll ticks them off (3.979795ms)
-✔ watch mode: Face ID gives a pass, sends nothing (1.812165ms)
-✔ watch pass: read-only, expires after 30 min, cannot be used as a challenge (4.313414ms)
-✔ refusals: no Face ID, wrong passkey, wrong mode, cross-site (2.410513ms)
-✔ replay: the same Face ID approval cannot send a second roll call (4.417521ms)
-✔ parseRollCall: newest → all line only, first answer wins, bad input (0.259619ms)
-✔ room history scopes reported marks to one exact order and rejects ambiguity (3.060717ms)
-✔ crew is a union: unsigned agents and subagents stay visible, removals stay removed (0.705106ms)
-✔ DeepSeek has a crew seat without an independent check-in (1.579748ms)
-✔ every active roster agent has one crew seat with a look (0.735943ms)
-✔ commands preserve material as data, require material for review and never dispatch (0.439999ms)
-✔ every install and offline-cache asset exists (8.291407ms)
-✔ retirement overrides historic roll call (0.229304ms)
-(node:11732) ExperimentalWarning: The supports Web Crypto API method is an experimental feature and might change at any time
+ℹ duration_ms 2080.317501
+✔ broadcast: fan-out receipts, stalled honest, spread measured (3.225071ms)
+✔ broadcast: filter after — inform ack-only, task first claim wins (0.20707ms)
+✔ stalled: ACK timeout marks stalled, retry only stalled idempotent (0.509663ms)
+✔ stalled: exhausted retries escalate/block, persisted state restores (0.608051ms)
+✔ fresh snapshot: source + age labels, future lastSeen is Unknown and not live (14.544899ms)
+✔ failed refresh marks presence STALE instead of keeping the last picture (1.521609ms)
+✔ future or out-of-order snapshots are rejected, never shown as fresh (4.804026ms)
+✔ hash matches kalshi-trader gates.intent_hash exactly (vectors from the Python CLI) (1.43519ms)
+✔ Face ID -> signature that verifies with the public key over the CLI message (45.614711ms)
+✔ the response and the drop never contain the private key (4.280652ms)
+✔ order changed after Face ID was requested -> refused, nothing signed (1.777693ms)
+✔ no Face ID / wrong passkey / bad token -> refused (2.343981ms)
+✔ expired challenge -> refused (1.190313ms)
+✔ over the $25 cap -> not signed, even before Face ID (0.748601ms)
+✔ second approval for the same order -> 409 (create-only drop) (4.397948ms)
+✔ bad intents and non-prod are refused (2.021448ms)
+✔ not set up -> 503; cross-site -> 403 (0.969242ms)
+✔ canonical message matches Python json.dumps shape (0.206579ms)
+✔ scheduled future window is accepted as parameters (0.479989ms)
+✔ Face ID -> signed grant drop that verifies (3.897027ms)
+✔ tampered amounts after Face ID request are refused (1.331154ms)
+✔ over-ceiling per-order amount is not signed (0.638737ms)
+✔ over-ceiling session cap is not signed (F3) (0.493018ms)
+✔ crewIdFor maps board tags onto roster ids (0.239629ms)
+✔ etToDate is DST-aware for America/New_York (0.745366ms)
+✔ claims skip struck-through and undated lines, keep dates (0.812046ms)
+✔ latest handoffs: newest line per agent wins, ~times parse (0.611726ms)
+✔ state windows (0.129564ms)
+✔ buildPresence merges filenames, latest lines and claims (2.642839ms)
+✔ handler: same-origin GET, cached, no token leak (2.746364ms)
+✔ handler: refuses cross-site, wrong origin, non-GET, private board with or without token (2.066025ms)
+✔ handler: fails soft when GitHub is down (0.978185ms)
+✔ board-wide + commit activity give honest ages to every crew id (0.786328ms)
+✔ ping log lights roster models that never post to the board (0.401912ms)
+✔ latest handoffs: current bracket format, filename time, author only (0.80796ms)
+✔ board activity: paperclip/opencode tags and handoff filename times (0.389253ms)
+✔ betty is a crew id (relay seat, audit author) (0.24022ms)
+✔ owner evidence rejects mismatched handoffs, future claims, undated activity and roll call mentions (0.793088ms)
+✔ handoff never establishes activity, missing data remains unknown (0.224106ms)
+✔ reject future and regressing sources (0.149284ms)
+✔ mission classification uses registry markers, not prose (0.426128ms)
+✔ no delivery claim with or without a board receipt (0.229904ms)
+✔ ticket evidence accepts only owner issue, PR or handoff paths (0.446028ms)
+✔ date-only releases do not invent a time and invalid measures are suppressed (0.265247ms)
+✔ start: Face ID -> one ROLL CALL order on the board + a watch pass (4.745379ms)
+✔ the loop closes: agents append ✓ check, poll ticks them off (4.477086ms)
+✔ watch mode: Face ID gives a pass, sends nothing (2.17627ms)
+✔ watch pass: read-only, expires after 30 min, cannot be used as a challenge (3.276508ms)
+✔ refusals: no Face ID, wrong passkey, wrong mode, cross-site (1.95609ms)
+✔ replay: the same Face ID approval cannot send a second roll call (4.662995ms)
+✔ parseRollCall: newest → all line only, first answer wins, bad input (0.28737ms)
+✔ room history scopes reported marks to one exact order and rejects ambiguity (2.244443ms)
+✔ crew is a union: unsigned agents and subagents stay visible, removals stay removed (0.6007ms)
+✔ DeepSeek has a crew seat without an independent check-in (1.154389ms)
+✔ every active roster agent has one crew seat with a look (0.898235ms)
+✔ commands preserve material as data, require material for review and never dispatch (0.465087ms)
+✔ every install and offline-cache asset exists (10.708111ms)
+✔ retirement overrides historic roll call (0.230385ms)
+(node:13390) ExperimentalWarning: The supports Web Crypto API method is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:11732) ExperimentalWarning: The ML-DSA-44 Web Crypto API algorithm is an experimental feature and might change at any time
-✔ setup: code required, registers a real passkey, then closes (18.309439ms)
-✔ send: Face ID assertion -> order file + [sneaks → all] board line (4.368096ms)
-✔ replayed assertion cannot send twice (4.188557ms)
-✔ replay later (+65 s, and across midnight) still hits the same order: one order, one line (10.905785ms)
-✔ partial send (board write failed) is repaired by re-sending the same approval, never duplicated (9.750874ms)
-✔ GitHub 422 without an existing order never forges a board request (3.341868ms)
-✔ replay repair rejects an existing file that differs from the approved order (3.406535ms)
-✔ setup stays closed when OWNER_PASSKEY is set but malformed; Send is 503 (2.977452ms)
-✔ oversized body refused from Content-Length before reading (0.75362ms)
-✔ forged, wrong-challenge, no-Face-ID, wrong-origin and wrong-RP assertions are refused (7.364747ms)
-✔ Face ID approves one exact order: swapped text, kind or project is refused (4.836598ms)
-✔ expired, tampered or wrong-purpose challenge tokens are refused (3.278353ms)
-✔ request guard: same-origin JSON POST only, size and input limits (4.555978ms)
-✔ not configured -> 503, and setup never reveals env values (0.7607ms)
-✔ board race: retries on a stale sha, keeps the other agent's change (3.105494ms)
-✔ unknown board layout: order file still written, board untouched, says so (2.876902ms)
-✔ input cleaning and summaries (0.431426ms)
-✔ every command shows its own part first, before the shared board prelude (0.203144ms)
-✔ roll call: sends with no text, board line says ROLL CALL, file tells agents how to answer (4.078492ms)
-✔ status: not configured -> 503, never reveals env values (2.753887ms)
-✔ status: options offers only the owner passkey and a status-purpose token (1.372837ms)
-✔ status: view refuses bad, tampered and wrong-purpose tokens before Face ID (10.761428ms)
-✔ status: Face ID unlock returns the parsed board digest (3.753985ms)
-✔ status: board reads fail soft — a GitHub outage still answers 200 with nulls (3.996238ms)
-✔ status: request guard mirrors the order endpoint (1.031375ms)
-✔ handoff filename parsing (0.131927ms)
-✔ order file and board parsing (0.439478ms)
-✔ room records require owner verification, exclude full ticket bodies and cannot execute decisions (4.898471ms)
-ℹ tests 85
+(node:13390) ExperimentalWarning: The ML-DSA-44 Web Crypto API algorithm is an experimental feature and might change at any time
+✔ setup: code required, registers a real passkey, then closes (10.8417ms)
+✔ send: Face ID assertion -> order file + [sneaks → all] board line (3.268877ms)
+✔ replayed assertion cannot send twice (4.462394ms)
+✔ replay later (+65 s, and across midnight) still hits the same order: one order, one line (7.866003ms)
+✔ partial send (board write failed) is repaired by re-sending the same approval, never duplicated (5.617595ms)
+✔ GitHub 422 without an existing order never forges a board request (2.423911ms)
+✔ replay repair rejects an existing file that differs from the approved order (4.088574ms)
+✔ setup stays closed when OWNER_PASSKEY is set but malformed; Send is 503 (2.336941ms)
+✔ oversized body refused from Content-Length before reading (0.90792ms)
+✔ forged, wrong-challenge, no-Face-ID, wrong-origin and wrong-RP assertions are refused (5.12674ms)
+✔ Face ID approves one exact order: swapped text, kind or project is refused (3.338041ms)
+✔ expired, tampered or wrong-purpose challenge tokens are refused (1.954618ms)
+✔ request guard: same-origin JSON POST only, size and input limits (4.369164ms)
+✔ not configured -> 503, and setup never reveals env values (0.505357ms)
+✔ board race: retries on a stale sha, keeps the other agent's change (2.767596ms)
+✔ unknown board layout: order file still written, board untouched, says so (2.374307ms)
+✔ input cleaning and summaries (0.320841ms)
+✔ every command shows its own part first, before the shared board prelude (0.143184ms)
+✔ roll call: sends with no text, board line says ROLL CALL, file tells agents how to answer (3.475206ms)
+✔ status: not configured -> 503, never reveals env values (2.44303ms)
+✔ status: options offers only the owner passkey and a status-purpose token (0.876082ms)
+✔ status: view refuses bad, tampered and wrong-purpose tokens before Face ID (7.301788ms)
+✔ status: Face ID unlock returns the parsed board digest (3.325091ms)
+✔ status: board reads fail soft — a GitHub outage still answers 200 with nulls (4.39923ms)
+✔ status: request guard mirrors the order endpoint (0.963754ms)
+✔ handoff filename parsing (0.169414ms)
+✔ order file and board parsing (0.402533ms)
+✔ room records require owner verification, exclude full ticket bodies and cannot execute decisions (4.463071ms)
+ℹ tests 86
 ℹ suites 0
-ℹ pass 85
+ℹ pass 86
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 643.942075
+ℹ duration_ms 414.076331
 393 six screens + filters, inspector, unread, local draft, unavailable actions, reduced motion, long name, stale
 320 six screens + filters, inspector, unread, local draft, unavailable actions, reduced motion, long name, stale
 430 six screens + filters, inspector, unread, local draft, unavailable actions, reduced motion, long name, stale
@@ -147,9 +148,11 @@ PASS  command box shows its own part first
 PASS  Send to crew succeeds — Recorded on board. Delivery and acknowledgement unknown. View on GitHub ↗
 PASS  order file + board line written
 PASS  owner ticket readable after verification
+PASS  owner sees board evidence in inspector
 PASS  check-in appears with exact owner order
 PASS  lock removes roll call history
+PASS  relocking removes private evidence
 PASS  locked ticket removed from DOM
 PASS  crew-wide board receipt leaves delivery unknown
 PASS  Face ID fails -> nothing written — Face ID was cancelled or failed. Nothing was sent.
-E2E: PASS (10/10)
+E2E: PASS (12/12)

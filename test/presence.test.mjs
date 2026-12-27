@@ -3,12 +3,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildPresence, crewIdFor, etToDate, handlePresence, parseBoardActivity, parseClaims, parseCommitActivity, parseLatest,
+  ownerEvidence, buildPresence, crewIdFor, etToDate, handlePresence, parseBoardActivity, parseClaims, parseCommitActivity, parseLatest,
   resetPresenceCache, stateFor
 } from '../lib/presence.mjs';
 
 const ORIGIN = 'https://coms-pwa.vercel.app';
-const ENV = { GITHUB_TOKEN: 'test-token-value-never-echoed' };
+const ENV = { COMS_REPO: 'example/public-board', GITHUB_TOKEN: 'test-token-value-never-echoed' };
 const NOW = Date.parse('2026-11-02T04:30:00Z'); // 23:30 ET (EST)
 const BOARD = `# BOARD
 
@@ -102,7 +102,7 @@ const req = (headers = {}, method = 'GET') => new Request(`${ORIGIN}/api/presenc
 function mockGitHub(calls) {
   return async (url, init) => {
     calls.push(url);
-    assert.equal(init.headers.Authorization, `Bearer ${ENV.GITHUB_TOKEN}`);
+    assert.equal(init.headers.Authorization, undefined);
     if (url.includes('/git/trees/')) return Response.json({ tree: NAMES.map((name) => ({ path: `handoffs/${name}`, type: 'blob' })) });
     if (url.endsWith('/contents/handoffs')) return Response.json(NAMES.map((name) => ({ name, type: 'file' })));
     if (url.endsWith('/contents/BOARD.md')) return new Response(BOARD);
@@ -126,13 +126,20 @@ test('handler: same-origin GET, cached, no token leak', async () => {
   assert.equal(calls.length, 4, 'served from cache');
 });
 
-test('handler: refuses cross-site, wrong origin, non-GET, missing token', async () => {
+test('handler: refuses cross-site, wrong origin, non-GET, private board with or without token', async () => {
   resetPresenceCache();
   const deps = { now: NOW, fetchImpl: mockGitHub([]), limit: () => true };
   assert.equal((await handlePresence(req({ 'sec-fetch-site': 'cross-site' }), ENV, deps)).status, 403);
   assert.equal((await handlePresence(req({ origin: 'https://evil.example' }), ENV, deps)).status, 403);
   assert.equal((await handlePresence(req({}, 'POST'), ENV, deps)).status, 405);
-  assert.equal((await handlePresence(req(), {}, deps)).status, 503);
+  assert.equal((await handlePresence(req(), {}, deps)).status, 403);
+  const calls = [];
+  const privateEnv = { GITHUB_TOKEN: ENV.GITHUB_TOKEN, COMS_REPO: '0xSneaks/ai-coms' };
+  await handlePresence(req(), ENV, deps);
+  const denied = await handlePresence(req(), privateEnv, {...deps,fetchImpl:mockGitHub(calls)});
+  assert.equal(denied.status,403);
+  assert.deepEqual(calls,[]);
+  assert.ok(!(await denied.text()).includes('agents'));
 });
 
 test('handler: fails soft when GitHub is down', async () => {
@@ -216,4 +223,22 @@ test('betty is a crew id (relay seat, audit author)', () => {
   assert.equal(crewIdFor('betty'), 'betty');
   const b = buildPresence(['2026-12-15_1705_betty_coms-reset-independent-audit.md'], '', Date.parse('2026-12-15T22:30:00Z'));
   assert.equal(b.agents.betty.lastSeen, '2026-12-15T22:05:00.000Z');
+});
+
+test('owner evidence rejects mismatched handoffs, future claims, undated activity and roll call mentions', () => {
+  const board = [
+    '## Latest handoffs',
+    '- [codex → muse] sample · review · [source](handoffs/2026-11-01_2300_codex_sample.md)',
+    '- [muse → all] sample · quoted · [source](handoffs/2026-11-01_2200_codex_sample.md)',
+    '## Active claims',
+    '- [astra] sample · tomorrow · started 2026-11-03 10:00 ET',
+    '- [claude] room · review · started 2026-11-01 23:15 ET',
+    '## Requests',
+    '- [sneaks → all] general · ROLL CALL · 2026-11-01 · muse ✓ check 22:00 ET',
+    '- [grok → all] room · update · 2026-11-01'
+  ].join('\n');
+  const { agents } = ownerEvidence(board, NOW);
+  assert.deepEqual(Object.keys(agents).sort(), ['claude', 'codex']);
+  assert.equal(agents.codex.source, 'Board handoff');
+  assert.equal(agents.claude.claim, 'room · review');
 });

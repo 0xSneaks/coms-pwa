@@ -24,8 +24,14 @@ The old browser scripts expected a separate React button and a static server wit
 
 ## Follow-up checks
 
-85 automated tests and 10 virtual passkey checks passed. The mobile suite checked project filters, addressed drafts, copy or manual fallback, device diagnostics, mission navigation and unavailable controls at 320, 393 and 430 pixels. The original classic layout report is retained. The browser exposed no local English voice, so optional readout of the fixed disconnected status remains unverified. Static hosting and deployment can report different permissions policies. No permissions or remote sessions are requested by the device check.
+86 automated tests and 12 virtual passkey checks passed. The mobile suite checked project filters, addressed drafts, copy or manual fallback, device diagnostics, mission navigation and unavailable controls at 320, 393 and 430 pixels. The original classic layout report is retained. The browser exposed no local English voice, so optional readout of the fixed disconnected status remains unverified. Static hosting and deployment can report different permissions policies. No permissions or remote sessions are requested by the device check.
 
 ## Roll call history
 
 Unlock the board in Coms or Missions using the existing owner status passkey. When the Requests section contains a matching order, Coms and the expanded Command counts show up to ten roll calls. Inspectors show marks for that exact roster ID. History reads the existing board snapshot and cannot initiate a roll call. Check marks are board reports with an ET clock time, without an independently verified agent identity or a separate response date. The static preview has no authenticated API. The end-to-end tests use isolated records only.
+
+## Owner evidence
+
+The anonymous presence route denies the default board before reading GitHub or looking in cache. Other configured sources can only supply anonymously accessible data. The new room reuses the existing owner passkey status read to derive timestamped claims and author-matched handoffs, without a second private fetch or public cache. Open Command, expand counts and unlock, or unlock from Coms or Missions. Locking clears the private snapshot. The classic room cannot display private presence through its anonymous route.
+
+Deployment checks must use an authorized origin and matching relying party. Keep the deployment's protected access settings. No production passkey or write token is required for local tests.

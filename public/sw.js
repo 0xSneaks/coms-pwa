@@ -1,4 +1,4 @@
-const CACHE = 'sneaks-coms-shell-v24-crew-room';
+const CACHE = 'sneaks-coms-shell-v25-crew-room';
 const SHELL = [
   './classic.html',
   './console.js',
