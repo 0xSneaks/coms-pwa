@@ -37,6 +37,19 @@ The handler coalesces concurrent identical IDs in one process with a four-job li
 
 The default branch must preserve this file. Deletion, branch rollback or a key rotation requires independent reconciliation. The signed fixture does not provide a tamper-proof or transactional billing ledger. The temporary directory described above only covers an individual SDK invocation.
 
+## Private cloud controller
+
+**VERIFIED locally** — Run `node --test tools/worker/cloud-pilot.test.mjs` separately on Node 24. This exercises the pinned SDK, a virtual authenticator, temporary SQLite files and simulated Docker responses. The PWA has no route to this controller.
+
+**INTENT** — `cloudPilot` in `cloud-pilot.mjs` is for a trusted, persistent host. Only trusted code supplies the owner credential, HTTPS origin, RP ID, signing secret, account-bound token source, policy ID and revision, budget service and dedicated file-backed database. Use a test transport only with synthetic credentials. Never accept these dependencies from a request.
+
+1. `challenge()` returns a fixed plan, ID, passkey options and a signed token. A future owner interface must display the exact plan before approval. The 90-second approval binds the ID, plan, owner and site. Hosted fixture and offline test approvals cannot authorize cloud work.
+2. `run({ id, token, assertion }, signal)` checks owner verification and requires a zero-additional-cost reservation covering this account and job through deletion. The host must enforce that guarantee externally. No such service is configured. A [promotional balance](https://docs.docker.com/subscription-billing/plans/docker-sandboxes/) or timeout is insufficient.
+3. One SQLite claim covers the pilot across restarts. The controller checks provider capabilities and policy revision, requests one Micro and saves its ID before waiting. The shared probe checks effective network policy and bindings before running only `/bin/true`.
+4. `status()` reads the local record. After interruption, `recover()` only checks or removes the recorded sandbox with matching ID, name, job label and conditional revision. Completion requires a successful exit and a subsequent provider read reporting absence. The controller blocks the SDK's automatic unconditional deletion on a failed create.
+
+**Reconcile** — Preserve the database and reservation. If creation was ambiguous, inspect the provider independently. Never guess an ID, retry creation, replace the database or restore a stale snapshot. SQLite alone cannot prevent rollback. Keep a single protected ledger on persistent storage, outside any ephemeral preview filesystem.
+
 ## Open gates
 
-**INTENT** — Before real dispatch, require independent review, a separate live-specific owner action, non-rollback storage, verified provider deletion and an authenticated return path. Verify actual provider policy, retention, billing limits and deletion. No live pilot, deployment or spending is authorized by this code. An ephemeral Vercel filesystem cannot serve as the ledger.
+**UNKNOWN** — Independent review, owner iPhone verification, live provider behavior, retention and billing enforcement remain open. A live pilot also needs a protected host, rollback protection, an authenticated return path and a separate owner decision. No deployment, live run or spending is authorized by this code.
