@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.mjs",
-    "check": "node --check public/console.js && node --check public/records.js && node --check public/app.js && node --check public/sw.js && node --check public/send.js && node --check public/setup.js && node --check public/status.js && node --check public/rollcall.js && node --check public/kalshi-approve.js && node --check api/kalshi-approve.js && node --check api/rollcall.js && node --check api/order.js && node --check api/status.js && node --check api/presence.js && node --check api/passkey/register.js && node --test test/*.test.mjs",
+    "test": "node --test test/*.test.mjs tools/worker/dispatcher.test.mjs",
+    "check": "node --check public/workers.js && node --check api/worker-fixture.js && node --check public/console.js && node --check public/records.js && node --check public/app.js && node --check public/sw.js && node --check public/send.js && node --check public/setup.js && node --check public/status.js && node --check public/rollcall.js && node --check public/kalshi-approve.js && node --check api/kalshi-approve.js && node --check api/rollcall.js && node --check api/order.js && node --check api/status.js && node --check api/presence.js && node --check api/passkey/register.js && node --test test/*.test.mjs tools/worker/dispatcher.test.mjs",
     "sync-roster": "node scripts/sync-roster.mjs"
   },
   "dependencies": {
+    "@docker/sandbox-sdk": "0.1.2",
     "@simplewebauthn/server": "14.0.3"
   },
   "engines": {

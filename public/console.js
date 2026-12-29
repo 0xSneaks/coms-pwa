@@ -167,7 +167,7 @@ function layout() {
     Missions: ['Mission Table'],
     Approvals: ['Approval Center', 'Review requests and owner decisions.', 'muse'],
     Coms: ['AI COMS', 'Crew messages, updates and coordination.', 'astra'],
-    Workers: ['Workers', 'On-device tests'],
+    Workers: ['Workers', sdkPreview ? 'Docker SDK preview' : 'On-device tests'],
     Control: ['Live Control', 'Secure connection for assisted computer work.', 'codex'],
   }[page];
   $('header').innerHTML =
@@ -481,7 +481,8 @@ function message(e) {
     'row message',
   );
 }
-const workers = workerDemo({ btn, h, redraw: refreshWorker });
+const sdkPreview = new URLSearchParams(location.search).get('workerPreview') === '1';
+const workers = workerDemo({ btn, h, redraw: refreshWorker, sdkPreview });
 function refreshWorker() {
   if (page === 'Workers') updateRoom();
   else if (page === 'Room' || page === 'Coms') {
