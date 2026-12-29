@@ -4,6 +4,7 @@
 // GitHub is faked in-process; nothing leaves the machine.
 //
 //   node test/e2e-send.mjs        (needs the `playwright` package + Chromium)
+import { handleWorkerPilot } from '../lib/worker-pilot.mjs';
 import { workerPreview } from '../lib/worker-preview.mjs';
 import http from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
@@ -22,7 +23,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 const BOARD = '# BOARD\n\n## 📬 Latest handoffs\n- [codex → muse] owner-test · private signal · [handoff](handoffs/2026-10-25_0120_codex_owner-test.md)\n\n## 📨 Requests (agent → agent)\n\n- [a → b] p · x · OPEN · 2026-10-24\n\n---\n';
 
 const gh = fakeGitHub({ board: BOARD });
-const env = { SESSION_SECRET: 'e'.repeat(40), SETUP_CODE: 'setup-e2e-code', GITHUB_TOKEN: 'fake', RP_ID: 'localhost' };
+const env = { WORKER_PILOT_MODE: 'signed-fixture-v1', VERCEL_ENV: 'development', SESSION_SECRET: 'e'.repeat(40), SETUP_CODE: 'setup-e2e-code', GITHUB_TOKEN: 'fake', RP_ID: 'localhost' };
 const results = [];
 const tree = 'a'.repeat(40);
 let archived = ['2026-01-02_1234_astra_test-only.md'];
@@ -44,7 +45,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     const chunks = []; for await (const c of req) chunks.push(c);
     const request = new Request(url, { method: req.method, headers: req.headers, body: chunks.length ? Buffer.concat(chunks) : undefined });
-    const routes = { '/api/worker-fixture': request => workerPreview(request, 'preview'),
+    const routes = { '/api/worker-pilot': handleWorkerPilot, '/api/worker-fixture': request => workerPreview(request, 'preview'),
       '/api/status': handleStatus, '/api/order': handleOrder,
       '/api/presence': handlePresence, '/api/passkey/register': handleRegister };
     if (url.pathname === '/api/presence') presenceReads++;
@@ -100,6 +101,7 @@ try {
 
   await page.clock.install();
   await page.goto(env.ORIGIN + '/?workerPreview=1#Workers');
+  check('no saved pilot controls while locked', await page.locator('#owner-worker').count() === 0);
   const fixtureResponse = () => page.waitForResponse(r => r.url().endsWith('/api/worker-fixture'), {timeout: 10000});
   const roomResult = fixtureResponse();
   await page.click('[data-action="worker:start"]');
@@ -116,6 +118,21 @@ try {
   await page.click('[data-action=unlock]');
   await page.waitForSelector('[data-action=lock]');
   check('owner ticket readable after verification', (await page.innerText('#list')).includes('Private test record'));
+  await page.click('nav [data-action=Workers]');
+  await page.click('[data-action="pilot:run"]');
+  await page.waitForFunction(() => document.querySelector('#owner-worker').innerText.includes('SDK simulation completed'), null, {timeout: 8000});
+  const pilotWrites = () => gh.calls.filter(c => c.method === 'PUT' && c.path.startsWith('worker-receipts/')).length;
+  check('fresh passkey approval saves a claim and a verified result', pilotWrites() === 2);
+  await page.click('nav [data-action=Room]');
+  check('owner receipt reaches Room', (await page.innerText('#owner-worker')).includes('simulation completed'));
+  await page.click('[data-action=lock]');
+  check('lock clears pilot record', await page.locator('#owner-worker').count() === 0);
+  await page.click('[data-action=unlock]');
+  await page.waitForSelector('[data-action=lock]');
+  await page.click('nav [data-action=Workers]');
+  await page.click('[data-action="pilot:status"]');
+  await page.waitForFunction(() => document.querySelector('#owner-worker').innerText.includes('SDK simulation completed'), null, {timeout: 8000});
+  check('receipt recovery performs no additional write', pilotWrites() === 2);
   await page.click('nav [data-action=Room]');
   await page.click('[data-action="inspect:codex"]');
   await page.click('dialog summary');

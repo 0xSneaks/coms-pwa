@@ -1,3 +1,4 @@
+import { ownerWorker } from './worker-pilot.js';
 import { workerDemo } from './workers.js';
 import { fetchStatus, refreshRoom } from './status.js';
 import { sendOrder } from './send.js';
@@ -482,6 +483,9 @@ function message(e) {
   );
 }
 const sdkPreview = new URLSearchParams(location.search).get('workerPreview') === '1';
+const pilot = ownerWorker({ btn, redraw() {
+  if (page === 'Workers' || page === 'Room') draw();
+} });
 const workers = workerDemo({ btn, h, redraw: refreshWorker, sdkPreview });
 function refreshWorker() {
   if (page === 'Workers') updateRoom();
@@ -503,8 +507,9 @@ function draw() {
     return;
   }
   let html = '';
-  if (page === 'Room') html = workerReturn('') + roomView();
-  if (page === 'Workers') html = workers.view();
+  const ownerResult = unlocked?.ownerPilot ? pilot.view(page) : '';
+  if (page === 'Room') html = ownerResult + workerReturn('') + roomView();
+  if (page === 'Workers') html = ownerResult + workers.view();
   if (page === 'Missions')
     html =
       '<p>' +
@@ -662,6 +667,7 @@ function records() {
   events = [...distinct.values()];
 }
 function lock() {
+  pilot.reset();
   workers.reset();
   generation++;
   clearTimeout(expiry);
@@ -880,6 +886,9 @@ document.addEventListener('click', (e) => {
     id = rest.join(':');
   if (['Room', 'Command', 'Crew', 'Missions', 'Approvals', 'Control', 'Coms', 'Workers'].includes(k)) return navigate(k);
   switch (k) {
+    case 'pilot':
+      if (page === 'Workers' && unlocked?.ownerPilot) void pilot.act(id);
+      break;
     case 'worker': {
       const project = unlocked && $('#project-filter')?.value;
       if (id === 'project' && project) {

@@ -19,6 +19,24 @@ The handler coalesces concurrent identical IDs in one process with a four-job li
 - Work deadline 45 seconds. Deletion gets a fresh 10-second budget. Uncertain creation or deletion yields `reconcile`. Do not clear the claim or retry until resource absence is independently confirmed. The [cloud timeout](https://docs.docker.com/sandboxes-api/) is a fallback, not a spending cap.
 - `readReceipt` filters fields and checks job and thread. It does not authenticate a caller. Store no credentials, prompts, raw SDK responses or stdout. The receipt is local to the test directory and has no authority over Crew Room status.
 
+## Owner verification and recovery
+
+**VERIFIED locally** — In the browser test a virtual authenticator unlocks the board. A second assertion authorizes only the fixed SDK simulation for Crew Room. The **Check receipt** action signs a separate read-only request. The client drops results when the owner locks the board. The browser cannot supply a command, budget, provider or destination.
+
+**Disabled by default.** The owner endpoint rejects hosted previews. Only the exact `WORKER_PILOT_MODE=signed-fixture-v1` setting in development or production enables the signed simulation with the existing AI COMS owner configuration. No setting turns on real Docker compute. The local test uses fake GitHub and synthetic credentials. Do not copy production credentials to a preview.
+
+**State** — An approved run would create one shared `worker-receipts/crew-receipt-v1.json` file in private AI COMS. Only a successful create and matching read-back permit execution. A revision-checked write records the outcome. The record’s authentication tag binds it to the repository, origin and owner key. No credential, assertion, private project content or raw SDK output is recorded.
+
+| Observed state | Action |
+| --- | --- |
+| Empty | An owner may approve the one simulation. |
+| Claimed | Use Check receipt. A crash may leave this state indefinitely. Do not resubmit or delete the claim. |
+| Completed | The simulated command and simulated deletion succeeded. |
+| Failed or reconcile | Inspect the record and commit history. No automatic retry. |
+| Unverified | Verify service access and record integrity before deciding what to do. |
+
+The default branch must preserve this file. Deletion, branch rollback or a key rotation requires independent reconciliation. The signed fixture does not provide a tamper-proof or transactional billing ledger. The temporary directory described above only covers an individual SDK invocation.
+
 ## Open gates
 
-**INTENT** — Before real dispatch, require independent review, an authenticated owner action bound to the exact job, shared persistent atomic claims, external cleanup reconciliation and an authenticated return path. Verify actual provider policy, retention, billing limits and deletion. No live pilot, deployment or spending is authorized by this code. An ephemeral Vercel filesystem cannot serve as the ledger.
+**INTENT** — Before real dispatch, require independent review, a separate live-specific owner action, non-rollback storage, verified provider deletion and an authenticated return path. Verify actual provider policy, retention, billing limits and deletion. No live pilot, deployment or spending is authorized by this code. An ephemeral Vercel filesystem cannot serve as the ledger.
