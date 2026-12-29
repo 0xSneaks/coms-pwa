@@ -777,3 +777,29 @@ article .badge {
 #notice.sync-error {
   color: #f5c382;
 }
+
+.worker h2, .worker h3 {
+  margin: 14px 0 0;
+}
+.worker ol {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.worker li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+  font-size: 0.9rem;
+}
+.worker summary {
+  cursor: pointer;
+  padding: 11px 0;
+  color: var(--green);
+}
+.worker > p:last-child {
+  margin-bottom: 0;
+}
