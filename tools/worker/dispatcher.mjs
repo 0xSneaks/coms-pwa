@@ -1,7 +1,7 @@
 import { Client, Size } from '@docker/sandbox-sdk';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { probe } from './probe.mjs';
 
 const pilot = 'crew-receipt-v1';
 const policy = 'fixture-deny-all';
@@ -65,22 +65,7 @@ export async function dispatch({ mode = 'off', directory, job, transport, cancel
     resource = operation.resourceId;
     if (!resource) throw Error();
     const box = await operation.wait({ signal });
-    const info = box.info();
-    const { effective } = await box.networkPolicy({ signal });
-    if (info.id !== resource || info.labels?.['job-id'] !== id || info.status !== 'running' ||
-        info.onTimeout !== 'delete' || info.bindings?.credentials.length || info.bindings?.volumes.length ||
-        info.ports?.length || effective.mode !== 'deny_all' || effective.allowNetworks.length) {
-      state = 'blocked';
-    } else {
-      signal.throwIfAborted();
-      const proc = await box.command('/bin/true').start({ signal, idempotencyKey: id + ':run' });
-      while (proc.status === 'running') {
-        await delay(250, undefined, { signal });
-        await proc.refresh({ signal });
-      }
-      signal.throwIfAborted();
-      if (proc.status === 'exited' && proc.exitCode === 0) state = 'completed';
-    }
+    state = await probe(box, { id, resource, signal });
   } catch {
     state = limit.aborted ? 'timed-out' : signal.aborted ? 'cancelled' : 'failed';
   } finally {

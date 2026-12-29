@@ -1,4 +1,4 @@
-const CACHE = 'sneaks-coms-shell-v32-workers-owner';
+const CACHE = 'sneaks-coms-shell-v33-worker-receipt';
 const SHELL = [
   './classic.html',
   './console.js',
