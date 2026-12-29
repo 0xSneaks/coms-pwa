@@ -25,16 +25,10 @@ export function passkeySupported() {
   return Boolean(window.PublicKeyCredential && navigator.credentials);
 }
 
-// -> { orderUrl, commitUrl, boardUpdated, orderPath }
-export async function sendOrder({ kind, text, project, discussion = false, signal }) {
-  if (!passkeySupported()) throw new Error('This browser has no passkey support. Use Copy instead.');
-  if (text.length > MAX_SEND) throw new Error(`Send takes up to ${MAX_SEND.toLocaleString()} characters. Copy works for longer text.`);
-  // The exact order goes with the challenge request: the server binds it to
-  // this Face ID approval and refuses a different text at send time.
-  const { options, token } = await post('/api/order', { action: 'challenge', kind, text, project, discussion });
+async function ownerAssertion(options, signal) {
   let cred;
   try {
-    cred = await navigator.credentials.get({ publicKey: {
+    cred = await navigator.credentials.get({ signal, publicKey: {
       challenge: fromB64u(options.challenge), rpId: options.rpId, timeout: options.timeout,
       userVerification: 'required',
       allowCredentials: (options.allowCredentials || []).map((c) => ({ type: 'public-key', id: fromB64u(c.id), transports: c.transports }))
@@ -42,7 +36,7 @@ export async function sendOrder({ kind, text, project, discussion = false, signa
   } catch { throw new Error('Face ID was cancelled or failed. Nothing was sent.'); }
   if (!cred) throw new Error('Face ID was cancelled. Nothing was sent.');
   const r = cred.response;
-  const assertion = {
+  return {
     id: cred.id, rawId: toB64u(cred.rawId), type: cred.type,
     authenticatorAttachment: cred.authenticatorAttachment || undefined,
     clientExtensionResults: cred.getClientExtensionResults ? cred.getClientExtensionResults() : {},
@@ -51,6 +45,25 @@ export async function sendOrder({ kind, text, project, discussion = false, signa
       signature: toB64u(r.signature), userHandle: r.userHandle ? toB64u(r.userHandle) : undefined
     }
   };
+}
+
+export async function verifyWorker(intent, signal) {
+  const path = '/api/worker-pilot';
+  if (!passkeySupported()) throw Error('Passkey unavailable');
+  const { options, token } = await post(path, { action: 'options', intent }, signal);
+  const assertion = await ownerAssertion(options, signal);
+  signal.throwIfAborted();
+  return post(path, { action: 'verify', intent, token, assertion }, signal);
+}
+
+// -> { orderUrl, commitUrl, boardUpdated, orderPath }
+export async function sendOrder({ kind, text, project, discussion = false, signal }) {
+  if (!passkeySupported()) throw new Error('This browser has no passkey support. Use Copy instead.');
+  if (text.length > MAX_SEND) throw new Error(`Send takes up to ${MAX_SEND.toLocaleString()} characters. Copy works for longer text.`);
+  // The exact order goes with the challenge request: the server binds it to
+  // this Face ID approval and refuses a different text at send time.
+  const { options, token } = await post('/api/order', { action: 'challenge', kind, text, project, discussion });
+  const assertion = await ownerAssertion(options, signal);
   const body = { action: 'send', token, assertion, kind, text, project, discussion };
   let result = await post('/api/order', body, signal);
   // Saved but not on the board yet: re-send the SAME approval (same token =

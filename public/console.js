@@ -1,3 +1,5 @@
+import { ownerWorker } from './worker-pilot.js';
+import { workerDemo } from './workers.js';
 import { fetchStatus, refreshRoom } from './status.js';
 import { sendOrder } from './send.js';
 import {
@@ -26,6 +28,7 @@ const paths = {
   Missions: 'M3 3H21V21H3Z M7 12l4 4 6-8',
   Approvals: 'M12 2 21 6V12Q20 19 12 22Q4 19 3 12V6Z M8 12l3 3 5-6',
   Coms: 'M6 19 3 22V6Q3 4 6 4H18Q21 4 21 7V16Q21 19 18 19Z',
+  Workers: 'M3 4H21V10H3Z M3 14H21V20H3Z M6 7H8 M6 17H8',
   Control:
     'M3 6H8M14 6H21M3 18H12M18 18H21M8 6a3 3 0 1 0 6 0a3 3 0 1 0-6 0M12 18a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   crew: 'M9 4a3 3 0 1 0 0 6a3 3 0 1 0 0-6M2 20v-2q0-5 7-5t7 5v2ZM16 4q6 3 0 6M18 13q4 1 4 6',
@@ -70,7 +73,7 @@ let syncing = false,
   environment,
   alphabetical = false,
   statsOpen = false;
-let page = ['Missions', 'Coms'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'Room',
+let page = ['Missions', 'Coms', 'Workers'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'Room',
   mode = 'Crew',
   events = [],
   missions = [],
@@ -155,7 +158,7 @@ $('dialog').onclose = () => {
 };
 function layout() {
   $('nav').innerHTML = Object.keys(paths)
-    .slice(0, 5)
+    .slice(0, 6)
     .map((k) => btn(k, icon(k) + k, '', page === k ? 'aria-current="page"' : ''))
     .join('');
   const room = page === 'Room',
@@ -165,6 +168,7 @@ function layout() {
     Missions: ['Mission Table'],
     Approvals: ['Approval Center', 'Review requests and owner decisions.', 'muse'],
     Coms: ['AI COMS', 'Crew messages, updates and coordination.', 'astra'],
+    Workers: ['Workers', sdkPreview ? 'Docker SDK preview' : 'On-device tests'],
     Control: ['Live Control', 'Secure connection for assisted computer work.', 'codex'],
   }[page];
   $('header').innerHTML =
@@ -478,9 +482,24 @@ function message(e) {
     'row message',
   );
 }
+const sdkPreview = new URLSearchParams(location.search).get('workerPreview') === '1';
+const pilot = ownerWorker({ btn, redraw() {
+  if (page === 'Workers' || page === 'Room') draw();
+} });
+const workers = workerDemo({ btn, h, redraw: refreshWorker, sdkPreview });
+function refreshWorker() {
+  if (page === 'Workers') updateRoom();
+  else if (page === 'Room' || page === 'Coms') {
+    const slot = $('#worker-return');
+    if (slot) slot.innerHTML = workers.thread($('#project-filter')?.value || '');
+  }
+}
+function workerReturn(project) {
+  return '<div id="worker-return" aria-live="polite">' + workers.thread(project) + '</div>';
+}
 function draw() {
   if (page === 'Room' && !roster.length) {
-    $('#list').innerHTML = btn('reload', 'Retry');
+    $('#list').innerHTML = workerReturn('') + btn('reload', 'Retry');
     return;
   }
   if (!unlocked && ['Missions', 'Coms'].includes(page)) {
@@ -488,7 +507,9 @@ function draw() {
     return;
   }
   let html = '';
-  if (page === 'Room') html = roomView();
+  const ownerResult = unlocked?.ownerPilot ? pilot.view(page) : '';
+  if (page === 'Room') html = ownerResult + workerReturn('') + roomView();
+  if (page === 'Workers') html = ownerResult + workers.view();
   if (page === 'Missions')
     html =
       '<p>' +
@@ -504,6 +525,7 @@ function draw() {
         .join('');
   if (page === 'Coms')
     html =
+      ($('#project-filter').value ? workerReturn($('#project-filter').value) : '') +
       checkIns() +
       source() +
       events
@@ -645,6 +667,8 @@ function records() {
   events = [...distinct.values()];
 }
 function lock() {
+  pilot.reset();
+  workers.reset();
   generation++;
   clearTimeout(expiry);
   unlocked = null;
@@ -860,8 +884,22 @@ document.addEventListener('click', (e) => {
   if (!action) return;
   const [k, ...rest] = action.split(':'),
     id = rest.join(':');
-  if (['Room', 'Command', 'Crew', 'Missions', 'Approvals', 'Control', 'Coms'].includes(k)) return navigate(k);
+  if (['Room', 'Command', 'Crew', 'Missions', 'Approvals', 'Control', 'Coms', 'Workers'].includes(k)) return navigate(k);
   switch (k) {
+    case 'pilot':
+      if (page === 'Workers' && unlocked?.ownerPilot) void pilot.act(id);
+      break;
+    case 'worker': {
+      const project = unlocked && $('#project-filter')?.value;
+      if (id === 'project' && project) {
+        workers.act('start', project);
+        navigate('Workers');
+      } else if (page === 'Workers') {
+        workers.act(id);
+        draw();
+      }
+      break;
+    }
     case 'close':
       $('dialog').close();
       break;
