@@ -615,11 +615,10 @@ function control() {
     '</div></div>' +
     '<div class="stack"><button disabled>' +
     icon('Control') +
-    'Connect device</button><button disabled>' +
-    icon('Coms') +
-    'Talk to crew</button>' +
+    'Connect device</button>' +
+    btn('draft', icon('Coms') + 'Talk to crew') +
     '<div class="bar"><button disabled>Pause</button><button disabled>Emergency stop</button></div></div>' +
-    '<p class="center">No authorized sessions · Consent required</p>' +
+    '<p class="center">Talk to crew posts to AI COMS with Face ID · Device control needs a provider</p>' +
     btn('limits', 'Check device capabilities ' + icon('more'), 'wide')
   );
 }
