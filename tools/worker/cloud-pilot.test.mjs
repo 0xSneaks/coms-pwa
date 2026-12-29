@@ -4,10 +4,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { makeAuthenticator } from '../../test/webauthn-helper.mjs';
+import { generateKeyPairSync } from 'node:crypto';
+import { fakeGitHub, makeAuthenticator } from '../../test/webauthn-helper.mjs';
+import { handleWorkerPilot } from '../../lib/worker-pilot.mjs';
 import { cloudPilot } from './cloud-pilot.mjs';
 
 const enabled = { account: 'team-a', policyId: 'deny-all', policyRevision: 'p1' };
+const file = 'worker-receipts/worker-cloud-probe-v1-test.json';
 const complete = async plan => ({
   account: plan.account, job: plan.id, maxAdditionalChargeCents: 0, enforcedUntilDeletion: true,
 });
@@ -20,6 +23,19 @@ function setup(t, opts = {}) {
     rmSync(root, { recursive: true, force: true });
   });
   const auth = makeAuthenticator();
+  const gh = fakeGitHub({ board: 'unchanged' });
+  const { privateKey: key, publicKey } = generateKeyPairSync('ed25519');
+  const receipts = { key, token: 'controller-only', fetchImpl: async (url, req) => {
+    assert.equal(req.redirect, 'error');
+    assert.equal(url, 'https://api.github.com/repos/0xSneaks/ai-coms/contents/' + file);
+    const save = req.method === 'PUT';
+    const replace = save && JSON.parse(req.body).sha;
+    if (replace && opts.noPublish) throw Error('write unavailable');
+    const response = await gh.fetchImpl(url, req);
+    if (save && (replace ? opts.lostPublish : opts.lostClaim)) throw Error('lost response');
+    if (!save && opts.noRead) throw Error('lost read');
+    return response;
+  } };
   const owner = JSON.parse(auth.ownerPasskey());
   owner.publicKey = new Uint8Array(Buffer.from(owner.publicKey, 'base64url'));
   const calls = [];
@@ -66,11 +82,11 @@ function setup(t, opts = {}) {
       default: throw Error('Unexpected request');
     }
   };
-  function open(overrides = {}) {
-    const db = new DatabaseSync(join(root, 'worker.sqlite'));
+  function open(overrides = {}, fileName = 'worker.sqlite') {
+    const db = new DatabaseSync(join(root, fileName));
     databases.push(db);
     return cloudPilot({
-      ...enabled, db, transport, owner, origin: 'https://coms-pwa.vercel.app', rpID: 'coms-pwa.vercel.app',
+      ...enabled, db, transport, owner, receipts, origin: 'https://coms-pwa.vercel.app', rpID: 'coms-pwa.vercel.app',
       secret: 'x'.repeat(40), budget: { reserve: complete },
       tokenSource: { account: enabled.account, getToken: async () => { tokens++; return { value: 'test-only' }; } },
       ...overrides,
@@ -81,7 +97,7 @@ function setup(t, opts = {}) {
     const { id, options, token } = await pilot.challenge();
     return { id, token, assertion: auth.assert(options.challenge, flags) };
   }
-  return { pilot, calls, open, proof, tokens: () => tokens,
+  return { pilot, calls, open, proof, gh, auth, receipts, publicKey, tokens: () => tokens,
     close: () => databases.filter(db => db.isOpen).forEach(db => db.close()) };
 }
 
@@ -114,7 +130,8 @@ test('default disabled, memory-only journal and unbound credentials refused', as
   const { open, tokens } = setup(t);
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
-  for (const config of [{ db }, { budget: undefined }, { tokenSource: {} }, { account: 'other' }])
+  for (const config of [{ db }, { budget: undefined }, { tokenSource: {} }, { account: 'other' },
+    { receipts: undefined }, { receipts: { token: 'test' } }])
     assert.equal((await open(config).run()).state, 'disabled');
   assert.equal(tokens(), 0);
 });
@@ -236,8 +253,9 @@ test('cancelling during the command leaves an uncertain result and a separate cl
 });
 
 test('an offline approval cannot authorize the production transport', async t => {
-  const { open, proof, tokens } = setup(t);
-  const live = open({ transport: undefined, budget: { reserve: async () => { throw Error('No budget'); } } });
+  const { open, proof, tokens, receipts } = setup(t);
+  const live = open({ transport: undefined, receipts: { ...receipts, fetchImpl: undefined },
+    budget: { reserve: async () => { throw Error('No budget'); } } });
   assert.equal((await live.run(await proof())).state, 'denied');
   assert.equal(tokens(), 0);
 });
@@ -250,4 +268,96 @@ test('changed policy revision, disabled policy or allow rule prevents provisioni
     assert.equal(r.cleanup, 'never-created');
     assert.ok(calls.every(c => c.route.startsWith('GET ')));
   }
+});
+
+test('a lost claim response or failed read-back prevents all provider access', async t => {
+  for (const opts of [{ lostClaim: true }, { noRead: true }]) {
+    const { pilot, proof, calls, tokens, gh } = setup(t, opts);
+    const grant = await proof();
+    assert.equal((await pilot.run(grant)).state, 'reconcile');
+    assert.equal(JSON.parse(gh.files.get(file).text).state, 'claimed');
+    await pilot.recover();
+    await pilot.run(grant);
+    assert.equal(calls.length + tokens(), 0);
+  }
+});
+
+test('separate disks and a replaced ledger cannot reuse the claim, even with identical approval', async t => {
+  const { pilot, open, proof, calls, gh, tokens } = setup(t);
+  const a = await proof(), b = await proof();
+  const other = open({}, 'other.sqlite');
+  await Promise.all([pilot.run(a), other.run(b)]);
+  assert.equal(calls.filter(c => c.route === 'POST /v0/sandboxes').length, 1);
+  const saved = gh.files.get(file).text;
+  const before = tokens();
+  const restored = open({}, 'replaced.sqlite');
+  assert.equal((await restored.run(JSON.parse(saved).id === a.id ? a : b)).state, 'reconcile');
+  await restored.recover();
+  assert.equal(tokens(), before);
+  assert.equal(gh.files.get(file).text, saved);
+});
+
+test('receipt delivery resumes after restart without another Docker call', async t => {
+  const opts = { noPublish: true };
+  const { pilot, open, proof, gh, close, calls } = setup(t, opts);
+  const grant = await proof();
+  const result = await pilot.run(grant);
+  assert.equal(result.state, 'reconcile');
+  assert.equal(result.delivery, 'unconfirmed');
+  assert.equal(JSON.parse(gh.files.get(file).text).state, 'claimed');
+  const before = calls.length;
+  close();
+  opts.noPublish = false;
+  const restarted = open();
+  assert.equal((await restarted.run(grant)).state, 'reconcile');
+  assert.equal((await restarted.status()).delivery, 'unconfirmed');
+  assert.equal((await restarted.challenge()).state, 'reconcile');
+  assert.equal((await restarted.recover()).state, 'completed');
+  assert.equal((await restarted.status()).state, 'completed');
+  assert.equal(JSON.parse(gh.files.get(file).text).state, 'completed');
+  assert.equal(calls.length, before);
+});
+
+test('lost completion acknowledgment is verified and a conflicting record is never replaced', async t => {
+  const { pilot, proof, gh, calls } = setup(t, { lostPublish: true });
+  assert.equal((await pilot.run(await proof())).state, 'completed');
+  const count = calls.length;
+  const saved = gh.files.get(file);
+  saved.text = saved.text.replace('completed', 'failed');
+  assert.equal((await pilot.recover()).delivery, 'unconfirmed');
+  assert.equal(gh.calls.filter(c => c.method === 'PUT').length, 2);
+  assert.equal(calls.length, count);
+});
+
+test('a saved result reaches the passkey reader with no secret, raw provider metadata or extra write', async t => {
+  const { pilot, proof, gh, auth, publicKey, receipts } = setup(t);
+  const result = await pilot.run(await proof());
+  const saved = gh.files.get(file).text;
+  const env = { OWNER_PASSKEY: auth.ownerPasskey(), SESSION_SECRET: 'y'.repeat(40),
+    GITHUB_TOKEN: 'owner-read', WORKER_PILOT_MODE: 'cloud-receipt-v1', VERCEL_ENV: 'development',
+    WORKER_RECEIPT_PUBLIC_KEY: publicKey.export({ format: 'der', type: 'spki' }).toString('base64') };
+  const origin = 'https://coms-pwa.vercel.app';
+  const call = body => handleWorkerPilot(new Request(origin + '/api/worker-pilot', {
+    method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }), env, { fetch: gh.fetchImpl, limit: () => true });
+  const intent = 'cloud-status';
+  const { options, token } = await (await call({ action: 'options', intent })).json();
+  const signed = { action: 'verify', intent, token, assertion: auth.assert(options.challenge) };
+  const res = await call(signed);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), result);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.equal(gh.calls.at(-1).auth, 'Bearer owner-read');
+  for (const secret of [receipts.token, auth.id, env.GITHUB_TOKEN, 'box-1', 'team-a', 'deny-all', 'test-only', '/bin/true'])
+    assert.ok(!saved.includes(secret));
+  assert.equal(gh.files.get('BOARD.md').text, 'unchanged');
+  for (const bad of [saved.replace('completed', 'failed'), saved.replace('absent', 'pending'),
+    saved.replace('crew-room', 'other'), saved.replace('docker-cloud-test', 'docker-cloud'),
+    JSON.stringify({ ...JSON.parse(saved), extra: 'other' })]) {
+    gh.files.get(file).text = bad;
+    assert.equal((await call(signed)).status, 503);
+  }
+  gh.files.delete(file);
+  assert.equal((await call(signed)).status, 503);
+  assert.equal(gh.calls.filter(c => c.method === 'PUT').length, 2);
 });

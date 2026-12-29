@@ -45,11 +45,25 @@ The default branch must preserve this file. Deletion, branch rollback or a key r
 
 1. `challenge()` returns a fixed plan, ID, passkey options and a signed token. A future owner interface must display the exact plan before approval. The 90-second approval binds the ID, plan, owner and site. Hosted fixture and offline test approvals cannot authorize cloud work.
 2. `run({ id, token, assertion }, signal)` checks owner verification and requires a zero-additional-cost reservation covering this account and job through deletion. The host must enforce that guarantee externally. No such service is configured. A [promotional balance](https://docs.docker.com/subscription-billing/plans/docker-sandboxes/) or timeout is insufficient.
-3. One SQLite claim covers the pilot across restarts. The controller checks provider capabilities and policy revision, requests one Micro and saves its ID before waiting. The shared probe checks effective network policy and bindings before running only `/bin/true`.
-4. `status()` reads the local record. After interruption, `recover()` only checks or removes the recorded sandbox with matching ID, name, job label and conditional revision. Completion requires a successful exit and a subsequent provider read reporting absence. The controller blocks the SDK's automatic unconditional deletion on a failed create.
+3. The controller claims a local SQLite slot and must create and read back a second, signed record in private AI COMS before Docker access. A conflict or ambiguous claim stops the run. The controller checks provider capabilities and policy revision, requests one Micro and saves its ID before waiting. The probe checks effective network policy and bindings before running only `/bin/true`.
+4. After interruption, `recover()` can remove only the recorded sandbox with matching ID, name, job label and conditional revision. The controller blocks the SDK's unconditional deletion on a failed create. Completion requires a successful exit, a provider read reporting absence and a verified saved receipt.
+5. `await pilot.status()` checks local state and verifies the saved outcome without writing. A failed return is marked `reconcile`. Once cleanup is confirmed, `recover()` can finish delivering the receipt without calling Docker again. The receipt writer checks the previous revision and will never replace a terminal result.
 
-**Reconcile** — Preserve the database and reservation. If creation was ambiguous, inspect the provider independently. Never guess an ID, retry creation, replace the database or restore a stale snapshot. SQLite alone cannot prevent rollback. Keep a single protected ledger on persistent storage, outside any ephemeral preview filesystem.
+**Reconcile** — Preserve the database and reservation. If creation was ambiguous, inspect the provider independently. Never guess an ID, retry creation, replace the database or restore a stale snapshot. The independent claim blocks a second creation after local state loss while the COMS record remains intact. Neither store guarantees protection against combined rollback. Preserve Git history and keep a single protected ledger outside ephemeral preview storage.
+
+## Read-only return to Room
+
+**VERIFIED locally** — The controller signs a job ID, destination, source, scope digest, outcome and cleanup state. Its `receipts` dependency holds a dedicated Ed25519 private KeyObject and private repository token. Tests also supply a synthetic GitHub transport. The PWA needs only the corresponding public key for verification and repository read access for this operation. Keep the signing key outside the PWA, sandbox and repository. Use separate test and production keys.
+
+The optional reader uses `WORKER_PILOT_MODE=cloud-receipt-v1` with `WORKER_RECEIPT_PUBLIC_KEY` in base64 SPKI DER format. It is mutually exclusive with the signed simulation. Hosted previews reject both modes. The reader accepts only the owner passkey action `cloud-status`. It never invokes the controller. The separate on-device simulation stays available.
+
+| Environment | Private AI COMS record | Display |
+| --- | --- | --- |
+| Development | `worker-receipts/worker-cloud-probe-v1-test.json` | Offline controller test |
+| Production | `worker-receipts/worker-cloud-probe-v1.json` | Docker Cloud receipt |
+
+Unlock Room, open Workers, choose **Check receipt** and verify the passkey. Room displays the saved result until lock. A missing or altered record stays unverified. The signed result describes the recorded job only. No live configuration was applied.
 
 ## Open gates
 
-**UNKNOWN** — Independent review, owner iPhone verification, live provider behavior, retention and billing enforcement remain open. A live pilot also needs a protected host, rollback protection, an authenticated return path and a separate owner decision. No deployment, live run or spending is authorized by this code.
+**UNKNOWN** — Independent review, live end-to-end delivery, provider behavior, retention and billing enforcement remain open. A live pilot also needs a protected host, deletion and rollback safeguards, and separate owner approval. No deployment, live run or spending is authorized by this code.

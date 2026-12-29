@@ -3,9 +3,10 @@ import { Client, Size } from '@docker/sandbox-sdk';
 import { generateAuthenticationOptions, verifyAuthenticationResponse } from '@simplewebauthn/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { signToken, verifyToken } from '../../lib/challenge-token.mjs';
+import { cloudTask as purpose, cloudThread, cloudRepo } from '../../lib/cloud-receipt.mjs';
+import { cloudReturn } from './cloud-return.mjs';
 import { probe } from './probe.mjs';
 
-const purpose = 'worker-cloud-probe-v1';
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const options = { retryPolicy: { maxAttempts: 1 }, concurrencyChecks: true };
@@ -14,21 +15,25 @@ const disabled = Object.freeze({ state: 'disabled' });
 // Host dependencies are privileged code, never deserialized request fields.
 // The budget provider must enforce a hard account ceiling until confirmed deletion.
 export function cloudPilot({ owner, rpID, origin, secret, account, policyId, policyRevision, db,
-  budget, tokenSource, transport } = {}) {
+  budget, tokenSource, transport, receipts } = {}) {
   if (!owner?.id || !owner.publicKey || !rpID || origin !== 'https://' + rpID ||
       typeof policyRevision !== 'string' || !policyRevision || policyRevision.length > 160 ||
       !secret || secret.length < 32 ||
       !validId(account) || !validId(policyId) || !db?.location?.() || db.isTransaction ||
-      !budget?.reserve || !tokenSource?.getToken || tokenSource.account !== account)
+      !budget?.reserve || !tokenSource?.getToken || tokenSource.account !== account ||
+      receipts?.key?.type !== 'private' || receipts.key.asymmetricKeyType !== 'ed25519' ||
+      !receipts.token || (transport ? typeof receipts.fetchImpl !== 'function' : receipts.fetchImpl !== undefined))
     return { challenge: () => disabled, run: () => disabled, recover: () => disabled, status: () => disabled };
 
   const source = transport ? 'docker-cloud-test' : 'docker-cloud';
   const plan = Object.freeze({
-    task: purpose, source, account, policyId, policyRevision, thread: 'crew-room', command: '/bin/true',
+    task: purpose, source, account, policyId, policyRevision, thread: cloudThread, command: '/bin/true',
+    destination: cloudRepo,
     size: 'micro', seconds: 60, onTimeout: 'delete', maxAdditionalChargeCents: 0,
   });
   const scope = digest([plan, owner.id, rpID, origin]);
-  const bind = id => digest([scope, id]);
+  const delivery = cloudReturn({ source, origin, scope, ownerId: owner.id }, receipts);
+  const bind = id => digest([scope, id, delivery.publicKey]);
   const name = id => 'crew-' + id;
   const client = ({ cleanup, expires } = {}) => Client.cloud({ ...options,
     tokenSource: { getToken(signal) {
@@ -67,7 +72,7 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
   const saveId = db.prepare('UPDATE crew_pilot SET resource=? WHERE job=? AND resource IS NULL');
   const saveOutcome = db.prepare("UPDATE crew_pilot SET outcome=? WHERE job=? AND cleanup='pending'");
   const closed = db.prepare("UPDATE crew_pilot SET cleanup='absent' WHERE job=? AND resource=?");
-  function status() {
+  function localStatus() {
     const row = read();
     if (!row) return { state: 'ready' };
     if (row.scope !== scope) return { state: 'blocked' };
@@ -76,8 +81,19 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
     return { source, task: purpose, thread: plan.thread, id: row.job, state, cleanup: row.cleanup };
   }
 
+  async function report(publish = false) {
+    if (db.isTransaction) return disabled;
+    const result = localStatus();
+    if (!result.id || (result.cleanup === 'pending' && !read().resource)) return result;
+    try {
+      if (await delivery.confirm(result, publish)) return result;
+    } catch { /* Preserve local completion, allow receipt-only recovery. */ }
+    return { ...result, state: 'reconcile', delivery: 'unconfirmed' };
+  }
+
   async function challenge() {
-    if (read()) return status();
+    if (db.isTransaction) return disabled;
+    if (read()) return report();
     const id = randomUUID();
     const auth = await generateAuthenticationOptions({
       rpID, userVerification: 'required', timeout: 90000,
@@ -100,10 +116,9 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
   }
 
   // Recovery only inspects/removes the exact recorded resource. Never create from recovery.
-  async function recover() {
+  async function cleanup() {
     const row = read();
-    if (db.isTransaction) return disabled;
-    if (!row || row.scope !== scope || row.cleanup === 'absent' || !validId(row.resource)) return status();
+    if (!row || row.scope !== scope || row.cleanup === 'absent' || !validId(row.resource)) return;
     const sdk = client({ cleanup: row });
     const signal = AbortSignal.timeout(10000);
     const get = async () => {
@@ -115,17 +130,22 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
     };
     try {
       const box = await get();
-      if (!box && row.outcome === 'unknown') return status();
+      if (!box && row.outcome === 'unknown') return;
       if (box) {
         const info = box.info();
         if (info.id !== row.resource || info.displayName !== name(row.job) ||
-            info.labels?.['job-id'] !== row.job || !info.etag) return status();
+            info.labels?.['job-id'] !== row.job || !info.etag) return;
         await box.delete({ signal, idempotencyKey: row.job + ':delete' });
-        if (await get()) return status();
+        if (await get()) return;
       }
       closed.run(row.job, row.resource);
     } catch { /* Ambiguous deletion remains pending. */ }
-    return status();
+  }
+
+  async function recover() {
+    if (db.isTransaction) return disabled;
+    await cleanup();
+    return report(true);
   }
 
   async function run(proof, cancel) {
@@ -135,7 +155,7 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
       id = approval.id;
       expires = await verify(approval);
     } catch { return { state: 'denied' }; }
-    if (read()) return status();
+    if (read()) return report();
     const signal = AbortSignal.any([AbortSignal.timeout(45000), ...(cancel ? [cancel] : [])]);
     const covered = async () => {
       if (signal.aborted) return false;
@@ -147,10 +167,14 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
       if (!(await covered())) return { state: 'budget-blocked' };
     } catch { return { state: 'budget-blocked' }; }
     if (db.isTransaction) return disabled;
-    if (claim.run(scope, id).changes !== 1) return status();
+    if (claim.run(scope, id).changes !== 1) return report();
+    try {
+      if (!await delivery.claim(id)) return report();
+    } catch { return report(); }
 
     let submitted = false;
     try {
+      if (signal.aborted || Date.now() >= expires || db.isTransaction) throw Error();
       const sdk = client({ expires });
       const features = await sdk.features.get({ signal });
       const required = ['policy.get', 'operation.get', 'sandbox.create', 'sandbox.get', 'sandbox.delete',
@@ -180,11 +204,11 @@ export function cloudPilot({ owner, rpID, origin, secret, account, policyId, pol
     } catch {
       if (!submitted) {
         db.prepare("UPDATE crew_pilot SET outcome='blocked', cleanup='never-created' WHERE job=? AND resource IS NULL").run(id);
-        return status();
+        return report(true);
       }
       // No retry after a potentially accepted creation.
     }
     return recover();
   }
-  return { challenge, run, status, recover };
+  return { challenge, run, status: () => report(), recover };
 }

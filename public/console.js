@@ -507,7 +507,7 @@ function draw() {
     return;
   }
   let html = '';
-  const ownerResult = unlocked?.ownerPilot ? pilot.view(page) : '';
+  const ownerResult = unlocked?.ownerPilot || unlocked?.cloudReceipt ? pilot.view(page, unlocked.cloudReceipt) : '';
   if (page === 'Room') html = ownerResult + workerReturn('') + roomView();
   if (page === 'Workers') html = ownerResult + workers.view();
   if (page === 'Missions')
@@ -887,7 +887,8 @@ document.addEventListener('click', (e) => {
   if (['Room', 'Command', 'Crew', 'Missions', 'Approvals', 'Control', 'Coms', 'Workers'].includes(k)) return navigate(k);
   switch (k) {
     case 'pilot':
-      if (page === 'Workers' && unlocked?.ownerPilot) void pilot.act(id);
+      if (page === 'Workers' && (unlocked?.ownerPilot || unlocked?.cloudReceipt))
+        void pilot.act(id, unlocked.cloudReceipt);
       break;
     case 'worker': {
       const project = unlocked && $('#project-filter')?.value;

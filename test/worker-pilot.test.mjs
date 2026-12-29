@@ -164,3 +164,46 @@ test('rotated owner and altered ledger metadata cannot unlock another run', asyn
   await assert.rejects(current.status(), /Unverified/);
   assert.equal(gh.calls.filter(c => c.method === 'PUT').length, 2);
 });
+
+test('cloud reader is isolated from simulation, execution, preview and other repositories', async () => {
+  const { call, gh, grant, auth } = setup();
+  const overrides = { WORKER_PILOT_MODE: 'cloud-receipt-v1', WORKER_RECEIPT_PUBLIC_KEY: 'test-key' };
+  const options = { action: 'options', intent: 'cloud-status' };
+  for (const extra of [{ VERCEL_ENV: 'preview' }, { VERCEL_ENV: undefined },
+    { WORKER_RECEIPT_PUBLIC_KEY: '' }, { COMS_REPO: 'other/repo' }])
+    assert.equal((await call(options, { overrides: { ...overrides, ...extra } })).status, 404);
+  assert.equal((await call(options)).status, 400);
+  for (const intent of ['run', 'status'])
+    assert.equal((await call({ ...options, intent }, { overrides })).status, 400);
+  const fixture = await grant('status');
+  assert.equal((await call({ ...fixture, intent: options.intent }, { overrides })).status, 401);
+  const res = await (await call(options, { overrides })).json();
+  const proof = { action: 'verify', intent: options.intent, token: res.token, assertion: auth.assert(res.options.challenge) };
+  for (const extra of [{ VERCEL_ENV: 'production' }, { WORKER_RECEIPT_PUBLIC_KEY: 'changed' }])
+    assert.equal((await call(proof, { overrides: { ...overrides, ...extra } })).status, 401);
+  assert.equal((await call({ ...proof, assertion: auth.assert(res.options.challenge, { flags: 1 }) }, { overrides })).status, 401);
+  assert.equal((await call({ ...proof, intent: 'run' })).status, 401);
+  assert.equal((await call({ ...proof, path: 'other' }, { overrides })).status, 400);
+  assert.equal(gh.calls.length, 0);
+});
+
+test('Room rejects the wrong source, pending cleanup and stale responses after lock', async () => {
+  const data = { thread: 'crew-room', task: 'worker-cloud-probe-v1', source: 'docker-cloud-test',
+    id: '00000000-0000-4000-8000-000000000000', state: 'completed', cleanup: 'absent' };
+  const cloud = 'docker-cloud';
+  let verify = async () => data;
+  const view = ownerWorker({ btn: action => action, redraw() {}, verify: (...args) => verify(...args) });
+  assert.doesNotMatch(view.view('Workers', cloud), /pilot:run/);
+  await view.act('cloud-status', cloud);
+  assert.match(view.view('Room', cloud), /unverified/);
+  verify = async () => ({ ...data, source: cloud, cleanup: 'pending' });
+  await view.act('cloud-status', cloud);
+  assert.match(view.view('Room', cloud), /unverified/);
+  let finish;
+  verify = () => new Promise(resolve => { finish = resolve; });
+  const request = view.act('cloud-status', cloud);
+  view.reset();
+  finish({ ...data, source: cloud });
+  await request;
+  assert.equal(view.view('Room', cloud), '');
+});

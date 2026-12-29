@@ -6,6 +6,8 @@
 //   node test/e2e-send.mjs        (needs the `playwright` package + Chromium)
 import { handleWorkerPilot } from '../lib/worker-pilot.mjs';
 import { workerPreview } from '../lib/worker-preview.mjs';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { cloudReturn } from '../tools/worker/cloud-return.mjs';
 import http from 'node:http';
 import { readFile, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
@@ -244,6 +246,33 @@ try {
   await page.click('#post');
   await page.waitForFunction(()=>document.querySelector('dialog').innerText.includes('Recorded on board'));
   check('crew-wide board receipt leaves delivery unknown', (await page.innerText('dialog')).includes('Delivery and ACK unknown') && gh.files.get('BOARD.md').text.includes('Virtual board test'));
+  // A private controller writes a signed test result. The PWA has only the public key.
+  const source = 'docker-cloud-test';
+  const id = randomUUID();
+  const delivery = cloudReturn({ source, ownerId: JSON.parse(owner).id, origin: env.ORIGIN, scope: 'a'.repeat(64) },
+    { key: generateKeyPairSync('ed25519').privateKey, token: 'fake-controller', fetchImpl: gh.fetchImpl });
+  await delivery.claim(id);
+  await delivery.confirm({ source, task: 'worker-cloud-probe-v1', thread: 'crew-room',
+    id, state: 'completed', cleanup: 'absent' }, true);
+  env.WORKER_PILOT_MODE = 'cloud-receipt-v1';
+  env.WORKER_RECEIPT_PUBLIC_KEY = delivery.publicKey;
+  const writes = pilotWrites();
+  await page.goto(env.ORIGIN);
+  await page.click('[data-action=unlock]');
+  await page.waitForSelector('[data-action=lock]');
+  await page.click('nav [data-action=Workers]');
+  check('receipt-only mode offers no owner run button', await page.locator('[data-action="pilot:run"]').count() === 0);
+  await page.click('[data-action="pilot:cloud-status"]');
+  const saved = page.locator('#owner-worker');
+  await saved.getByText(/Probe completed/).waitFor({ timeout: 8000 });
+  await page.click('nav [data-action=Room]');
+  check('verified controller receipt reaches Room as a test without writes',
+    (await saved.innerText()).includes('Offline controller test') && (await saved.innerText()).includes(id.slice(0, 8)) &&
+    pilotWrites() === writes);
+  await page.click('[data-action=lock]');
+  check('lock clears controller receipt', await saved.count() === 0);
+  env.WORKER_PILOT_MODE = 'signed-fixture-v1';
+  delete env.WORKER_RECEIPT_PUBLIC_KEY;
   if (process.env.COMS_ARCHIVE_CHECKOUT) {
     const checkout = process.env.COMS_ARCHIVE_CHECKOUT;
     archived = await readdir(join(checkout, 'handoffs'));
