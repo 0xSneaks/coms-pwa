@@ -11,11 +11,15 @@ const toB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 async function post(path, body) {
   let res;
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(15000) });
   } catch { throw new Error('No connection. Status stayed locked.'); }
   let data = {};
   try { data = await res.json(); } catch { /* keep {} */ }
-  if (!res.ok) throw new Error(data.error || `Server said ${res.status}.`);
+  if (!res.ok) {
+    const error = new Error(data.error || `Server said ${res.status}.`);
+    error.status = res.status;
+    throw error;
+  }
   return data;
 }
 
@@ -47,6 +51,10 @@ export async function fetchStatus(watch = false, room = false) {
     }
   };
   return post('/api/status', { action: 'view', token, assertion, watch, room });
+}
+
+export function refreshRoom(roomView) {
+  return post('/api/status', { action: 'room-refresh', roomView });
 }
 
 // --- Dialog wiring (self-contained: app.js owns the other dialogs) ---

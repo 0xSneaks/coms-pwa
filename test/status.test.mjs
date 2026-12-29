@@ -221,5 +221,43 @@ test('room records require owner verification, exclude full ticket bodies and ca
   assert.equal(r.body.tickets[0].number,'173');
   assert.equal(r.body.tickets[0].target,'b');
   assert.ok(!JSON.stringify(r.body).includes('excluded'));
-  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET']]);
+  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET'],['HEAD','GET']]);
+});
+
+test('room refresh is read-only, short-lived, origin-bound and re-reads durable records', async () => {
+  const { status, auth, deps, env } = setup();
+  const tree = 'a'.repeat(40);
+  const ancient = '2026-01-01_0000_astra_fixture-older.md';
+  const newer = '2026-01-02_0000_astra_fixture-newer.md';
+  const file = (path) => ({ path, type: 'blob' });
+  let names = [file(newer), file(ancient), file(newer)];
+  let ticket = 'OPEN';
+  const calls = [];
+  const mock = { ...deps, fetchImpl: async (url, options) => {
+    const path = url.split('/').pop();
+    calls.push(options.method);
+    if (path === 'HEAD') return Response.json({ tree: [{ path: 'handoffs', type: 'tree', sha: tree }] });
+    if (path === tree) return Response.json({ tree: names });
+    const text = path === 'TICKETS.md' ? '## #001 · ' + ticket + ' · request · [a → astra] sample · Test' : BOARD;
+    return Response.json({ content: Buffer.from(text).toString('base64') });
+  }};
+  const { token, options: opts } = await options(status);
+  const refresh = { action: 'room-refresh' };
+  assert.equal((await status({ ...refresh, roomView: token }, mock)).status, 401);
+  assert.deepEqual(calls, []);
+  const result = await status({ action: 'view', room: true, token, assertion: auth.assert(opts.challenge) }, mock);
+  assert.equal(result.status, 200);
+  assert.equal(result.body.presence.agents.astra.record, newer);
+  assert.equal(result.body.tickets[0].state, 'OPEN');
+  const authorized = { ...refresh, roomView: result.body.roomView };
+  names = [file(ancient), file(newer)];
+  ticket = 'DONE';
+  const next = await status(authorized, mock);
+  assert.equal(next.status, 200);
+  assert.equal(next.body.presence.agents.astra.record, newer);
+  assert.equal(next.body.tickets[0].state, 'DONE');
+  assert.equal(next.body.roomView, undefined);
+  assert.equal((await status(authorized, { ...mock, now: NOW + 120001 })).status, 401);
+  assert.equal((await status(authorized, mock, { ...env, COMS_REPO: 'other/repo' })).status, 401);
+  assert.ok(calls.every((method) => method === 'GET'));
 });

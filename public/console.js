@@ -1,4 +1,4 @@
-import { fetchStatus } from './status.js';
+import { fetchStatus, refreshRoom } from './status.js';
 import { sendOrder } from './send.js';
 import {
   eventTime,
@@ -56,11 +56,18 @@ let roster = [],
   snapshot,
   received,
   failed = false,
-  busy = false,
   unlocked,
   expiry,
   generation = 0;
-let lastPoll = 0,
+let syncing = false,
+  resumePending = false,
+  manualPending = false,
+  unlocking = false,
+  failures = 0,
+  pollTimer,
+  syncError = '',
+  lastSync,
+  environment,
   alphabetical = false,
   statsOpen = false;
 let page = ['Missions', 'Coms'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'Room',
@@ -68,7 +75,8 @@ let page = ['Missions', 'Coms'].includes(location.hash.slice(1)) ? location.hash
   events = [],
   missions = [],
   unread = false;
-const seen = new WeakSet();
+const seen = new Set();
+const eventKey = (e) => JSON.stringify([e.kind, e.who, e.record, e.at, e.what]);
 const find = (id) => roster.find((a) => a.id === id);
 const bot = (id) =>
   '<img alt="" class="bot" src="' +
@@ -83,9 +91,10 @@ document.addEventListener(
   true,
 );
 const evidence = (id) =>
-  unlocked?.presence ? signal(unlocked.presence, id, false) : signal(snapshot, id, failed);
+  unlocked?.presence ? signal(unlocked.presence, id, Boolean(syncError)) : signal(snapshot, id, failed);
 const presenceLabel = () => (unlocked?.presence ? 'Owner board' : failed ? 'Unavailable' : archive(snapshot));
-const projectOf = (e) => e.what?.match(/\] ([a-z0-9-]+) · /i)?.[1];
+const environmentLabel = () => environment?.toUpperCase() || 'ENVIRONMENT UNKNOWN';
+const projectOf = (e) => e.project || e.what?.match(/\] ([a-z0-9-]+) · /i)?.[1];
 const archive = (source) =>
   !valid(source?.generatedAt)
     ? 'Unknown'
@@ -159,9 +168,10 @@ function layout() {
     Control: ['Live Control', 'Secure connection for assisted computer work.', 'codex'],
   }[page];
   $('header').innerHTML =
-    '<div class="top"><span><i></i> AI COMS &nbsp; / &nbsp; PREVIEW</span>' +
+    '<div class="top"><span><i></i> AI COMS / ' + environmentLabel() + '</span><div class="header-actions">' +
     btn('menu', icon('menu'), 'plain', 'aria-label="Room settings"') +
-    '</div><div class="hero"><div><h1 tabindex="-1">' +
+    (room ? btn('reload', icon('refresh'), 'plain', 'aria-label="Refresh Crew Room"') : '') +
+    '</div></div><div class="hero"><div><h1 tabindex="-1">' +
     title +
     '</h1>' +
     (sub ? '<p>' + sub + '</p>' : '') +
@@ -178,13 +188,13 @@ function layout() {
             icon('crew') +
               '<b>' +
               roster.length +
-              ' roster</b><span>Availability unknown</span>' +
+              ' registered</b><span>Availability unknown</span>' +
               icon('more'),
             'summary',
-          )
+          ) + ownerButton()
         : '<div class="alert">' +
           icon('signal') +
-          'No recent telemetry</div>' +
+          'Runtime telemetry unavailable</div>' +
           search('Search crew', states))
     : page === 'Missions'
       ? '<div class="bar">' +
@@ -213,7 +223,7 @@ function layout() {
           '</div>'
         : '';
   if (!unlocked && ['Missions', 'Coms'].includes(page)) $('#tools').replaceChildren();
-  $('#notice').textContent = '';
+  showSync();
   draw();
 }
 function agentRow(a, grid) {
@@ -226,11 +236,11 @@ function agentRow(a, grid) {
       '</strong><span class="state ' +
       state +
       '">' +
-      state +
+      (event ? 'Activity unknown · ' + (state === 'Stale' ? 'stale record' : 'board record') : 'Activity unknown') +
       '</span>' +
-      (grid
-        ? ''
-        : '<small>' + h(event?.source || 'Last signal') + ' · ' + date(event?.lastSeen) + '</small>') +
+      (event
+        ? '<small>' + h(event.source) + ' · ' + date(event.lastSeen) + '</small>'
+        : grid ? '' : '<small>Connection unknown</small>') +
       '</div>' +
       (grid ? '' : icon('more')),
     grid ? 'seat' : 'row',
@@ -351,7 +361,8 @@ function inspect(id) {
   modal(
     a.name,
     '<div class="hero"><div>' +
-      badge(state, state === 'Stale') +
+      badge('Activity unknown') +
+      (event && state === 'Stale' ? badge('Stale evidence', true) : '') +
       '<p>' +
       h(a.role) +
       '</p></div>' +
@@ -359,7 +370,16 @@ function inspect(id) {
       '</div>' +
       btn('draft:' + id, icon('edit') + 'Draft for ' + h(a.name), 'wide bright') +
       checkIns(id) +
-      fields({ Connection: 'Unknown', Assignment: null, 'Last signal': date(event?.lastSeen) }) +
+      fields({
+        Connection: 'Unknown',
+        Activity: 'Unknown',
+        'Board assignment': event?.assignment,
+        'Last verified heartbeat': null,
+        'Last recorded event': date(event?.lastSeen),
+        'Pending approvals': null
+      }) +
+      '<p>Live provider activity and heartbeat are unavailable.</p>' +
+      (event?.record ? link(repo + 'blob/main/handoffs/' + encodeURIComponent(event.record), 'Open recorded handoff') : '') +
       '<details><summary>Agent details and sources</summary>' +
       fields({
         'Agent ID': id,
@@ -373,13 +393,13 @@ function inspect(id) {
       }) +
       '</details><h3>Mission records</h3>' +
       (related
-        .map((t) => btn('mission:' + missions.indexOf(t), h(t.title) + icon('more'), 'wide related'))
+        .map((t) => btn('mission:' + t.number, h(t.title) + icon('more'), 'wide related'))
         .join('') || '<p>No linked records in loaded sources.</p>') +
       '<h3>Communication history</h3>' +
       (history.length ? source() + history.map(message).join('') : '<p>No records in loaded sources.</p>'),
   );
 }
-function missionCard(t, i) {
+function missionCard(t) {
   const id = t.target || t.author;
   const name = t.number ? '#' + t.number + ' · ' + t.project : t.title;
   const paper = /\bpaper\b/i.test(t.title);
@@ -398,7 +418,7 @@ function missionCard(t, i) {
     '</small>' +
     h(find(id)?.name || id) +
     '</div></div>' +
-    btn('mission:' + i, 'Evidence ' + icon('more')) +
+    btn('mission:' + t.number, 'Evidence ' + icon('more')) +
     '</div></section>'
   );
 }
@@ -454,7 +474,7 @@ function message(e) {
       '</small><span class="excerpt">' +
       h(e.what) +
       '</span></div>' +
-      (!seen.has(e) ? '<i aria-label="Unread this session"></i>' : ''),
+      (!seen.has(eventKey(e)) ? '<i aria-label="Unread this session"></i>' : ''),
     'row message',
   );
 }
@@ -475,10 +495,10 @@ function draw() {
       (unlocked?.tickets ? 'AI COMS tickets · ' + date(unlocked.observed) : 'Ticket registry unavailable') +
       '</p>' +
       missions
-        .map((t, i) =>
+        .map((t) =>
           matches(t.title, t.project, t.author, t.target, t.number) &&
           (!selected() || selected() === missionState(t))
-            ? missionCard(t, i)
+            ? missionCard(t)
             : '',
         )
         .join('');
@@ -490,7 +510,7 @@ function draw() {
         .filter(
           (e) =>
             (!$('#project-filter').value || projectOf(e) === $('#project-filter').value) &&
-            (!unread || !seen.has(e)) &&
+            (!unread || !seen.has(eventKey(e))) &&
             matches(e.what, e.who) &&
             (!selected() || selected() === e.kind),
         )
@@ -579,7 +599,16 @@ function deviceReport() {
 }
 function control() {
   return (
-    '<div class="summary">' +
+    '<section class="card"><h3>Data sources</h3>' +
+    fields({
+      Environment: environmentLabel(),
+      'Owner board': unlocked?.sources.board ? 'Available' : unlocked ? 'Unavailable' : 'Locked',
+      'Ticket registry': unlocked?.sources.tickets ? 'Available' : unlocked ? 'Unavailable' : 'Locked',
+      'Handoff archive': unlocked?.sources.handoffs ? 'Available' : unlocked ? 'Unavailable' : 'Locked',
+      'Agent runtime': 'No verified provider',
+      'Approval inbox': 'Unavailable'
+    }) +
+    ownerButton() + '</section><div class="summary">' +
     icon('off') +
     'No device connected</div><div class="screen"><div>' +
     icon('off') +
@@ -605,39 +634,63 @@ function records() {
     kind: 'Board',
     who: what.match(/\[([^\]]+) →/)?.[1] || 'Unknown',
   }));
-  events = [...board, ...(unlocked?.events || [])];
+  const handoffs = Object.entries(unlocked?.presence.agents ?? {})
+    .filter(([, event]) => event.record)
+    .map(([who, event]) => ({
+      who, at: event.lastSeen, kind: 'Archived handoff', what: event.project,
+      project: event.project, record: event.record,
+    }))
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const distinct = new Map([...board, ...(unlocked?.events || []), ...handoffs]
+    .map((event) => [eventKey(event), event]));
+  events = [...distinct.values()];
 }
 function lock() {
   generation++;
   clearTimeout(expiry);
   unlocked = null;
+  lastSync = undefined;
+  seen.clear();
+  syncError = '';
   $('dialog').close();
   $('article').replaceChildren();
   records();
   layout();
 }
+function applyRoom(data) {
+  if (!valid(data.observed) || Date.now() - Date.parse(data.observed) > ttl ||
+      (unlocked && Date.parse(data.observed) < Date.parse(unlocked.observed)) ||
+      !data.sources || !accept(unlocked?.presence, data.presence)) {
+    throw new Error('Invalid or older room snapshot');
+  }
+  unlocked = { ...unlocked, ...data, received: new Date().toISOString() };
+  environment = data.environment;
+  const partial = Object.values(data.sources).some((available) => !available);
+  if (!partial) lastSync = unlocked.received;
+  records();
+  return partial ? 'Some owner sources unavailable' : '';
+}
 async function unlock() {
+  if (unlocking) return;
+  unlocking = true;
   const attempt = ++generation;
-  $('#notice').textContent = 'Waiting for owner passkey…';
+  showSync();
   try {
     const data = await fetchStatus(false, true);
     if (attempt !== generation || document.hidden) return;
-    if (
-      !valid(data.observed) ||
-      Date.now() - Date.parse(data.observed) > ttl ||
-      (!data.tickets && !data.messages)
-    )
-      throw Error();
-    if (data.presence && !accept(null, data.presence)) throw Error();
-    unlocked = { ...data, received: new Date().toISOString() };
-    records();
+    const remaining = Date.parse(data.expiresAt) - Date.now();
+    if (!Number.isFinite(remaining) || remaining <= 0 || typeof data.roomView !== 'string') throw Error();
+    syncError = applyRoom(data);
+    failures = 0;
+    expiry = setTimeout(lock, Math.min(ttl, remaining));
     layout();
-    expiry = setTimeout(lock, ttl - (Date.now() - Date.parse(data.observed)));
-    if (!data.tickets || !data.messages)
-      $('#notice').textContent = 'Partial response · missing source unavailable';
   } catch {
-    if (attempt === generation)
-      $('#notice').textContent = 'Board locked. Check the passkey and service, then retry.';
+    if (attempt === generation) syncError = 'Board locked. Check the passkey and service';
+  } finally {
+    unlocking = false;
+    showSync();
+    if ((resumePending || manualPending) && !document.hidden) refresh();
+    else schedule();
   }
 }
 function draft(id) {
@@ -795,9 +848,12 @@ document.addEventListener('click', (e) => {
     case 'review':
       review();
       break;
-    case 'mission':
-      missionDetail(missions[id]);
+    case 'mission': {
+      const mission = missions.find((record) => record.number === id);
+      if (mission) missionDetail(mission);
+      else modal('Mission unavailable', '<p>This record is no longer in the current snapshot.</p>');
       break;
+    }
     case 'thread':
       $('dialog').close();
       unread = false;
@@ -808,7 +864,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'event': {
       const record = events[id];
-      seen.add(record);
+      seen.add(eventKey(record));
       modal(
         find(record.who)?.name || record.who,
         '<pre>' +
@@ -818,11 +874,13 @@ document.addEventListener('click', (e) => {
             Type: record.kind,
             Project: projectOf(record),
             Timestamp: eventTime(record),
-            Source: 'Owner board',
+            Source: record.record ? 'AI COMS handoff archive' : 'Owner board',
             Delivery: null,
             ACK: null,
           }) +
-          link(repo + 'blob/main/BOARD.md', 'AI COMS board') +
+          (record.record
+            ? link(repo + 'blob/main/handoffs/' + encodeURIComponent(record.record), 'Open recorded handoff')
+            : link(repo + 'blob/main/BOARD.md', 'AI COMS board')) +
           (projectOf(record)
             ? btn('team:' + projectOf(record), 'Draft for project team', 'wide bright')
             : '') +
@@ -847,7 +905,7 @@ document.addEventListener('click', (e) => {
       break;
     case 'reload':
       $('dialog').close();
-      refresh();
+      refresh({ manual: true });
       break;
     case 'unlock':
       unlock();
@@ -886,55 +944,146 @@ document.addEventListener('click', (e) => {
 });
 $('#tools').oninput = draw;
 async function get(path) {
-  const r = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
-  if (!r.ok) throw Error();
-  return r.json();
+  const response = await fetch(path, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+  if (!response.ok) throw Object.assign(new Error('Source unavailable'), { status: response.status });
+  return response.json();
 }
-async function refresh() {
-  if (busy) return;
-  busy = true;
-  lastPoll = Date.now();
-  $('#notice').textContent = 'Refreshing…';
-  const results = await Promise.allSettled(['crew.json', '/api/presence'].map(get));
-  const [crew, next] = results.map((r) => r.value);
-  if (Array.isArray(crew?.agents) && crew.agents.length)
-    roster = crew.agents
-      .filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string')
-      .sort((a, b) => rank(a.id) - rank(b.id));
-  failed = !accept(snapshot, next);
-  if (!failed) {
-    snapshot = next;
-    received = new Date().toISOString();
-  }
-  records();
+function showSync() {
+  const message = unlocking ? 'Waiting for owner passkey…' :
+    syncing ? 'Synchronizing…' : syncError || (unlocked || snapshot ? '' : 'Board locked');
+  $('#notice').textContent = [
+    message,
+    lastSync ? 'Last successful sync · ' + date(lastSync) : '',
+  ].filter(Boolean).join(' · ');
+  $('#notice').classList.toggle('sync-error', Boolean(syncError));
+}
+function schedule() {
+  clearTimeout(pollTimer);
+  if (document.hidden) return;
+  const delay = 30000 * 2 ** Math.min(failures, 3);
+  pollTimer = setTimeout(() => refresh(), delay);
+}
+function updateRoom() {
+  const values = Array.from($('#tools').querySelectorAll('input, select'), (el) => el.value);
+  const active = document.activeElement;
+  const action = active?.dataset.action;
+  const label = active?.getAttribute('aria-label');
   layout();
-  if (!roster.length || results[0].status === 'rejected')
-    $('#notice').textContent = 'Some records unavailable. Retry in settings.';
-  busy = false;
+  $('#tools').querySelectorAll('input, select').forEach((el, index) => {
+    if (values[index] !== undefined &&
+        (el.tagName !== 'SELECT' || [...el.options].some((option) => option.value === values[index]))) {
+      el.value = values[index];
+    }
+  });
+  if (values.length) draw();
+  if (!active?.isConnected) {
+    const target = [...document.querySelectorAll('[data-action], #tools input, #tools select')]
+      .find((el) => (action || label) && el.dataset.action === action && el.getAttribute('aria-label') === label);
+    target?.focus({ preventScroll: true });
+  }
+}
+async function refresh({ manual = false } = {}) {
+  if (document.hidden) return;
+  if (syncing || unlocking) {
+    manualPending ||= manual;
+    return;
+  }
+  const force = manual || manualPending;
+  resumePending = false;
+  manualPending = false;
+  syncing = true;
+  clearTimeout(pollTimer);
+  const attempt = generation;
+  let requestUnlock = false;
+  try {
+    showSync();
+    if (unlocked) {
+      const data = await refreshRoom(unlocked.roomView);
+      if (attempt !== generation || document.hidden) return;
+      syncError = applyRoom(data);
+    } else {
+      const [crew, presence] = await Promise.allSettled([
+        !roster.length || force ? get('crew.json') : null,
+        get('/api/presence'),
+      ]);
+      if (attempt !== generation || document.hidden) return;
+      if (Array.isArray(crew.value?.agents) && crew.value.agents.length)
+        roster = crew.value.agents
+          .filter((a) => a && typeof a.id === 'string' && typeof a.name === 'string')
+          .sort((a, b) => rank(a.id) - rank(b.id));
+      failed = !accept(snapshot, presence.value);
+      if (!failed) {
+        snapshot = presence.value;
+        received = new Date().toISOString();
+        lastSync = received;
+      }
+      if (presence.reason?.status === 403) {
+        syncError = '';
+        requestUnlock = force;
+      } else {
+        syncError = failed ? 'Synchronization unavailable' : '';
+      }
+      if (!roster.length || crew.status === 'rejected') syncError = 'Roster unavailable';
+    }
+  } catch (error) {
+    if (attempt !== generation || document.hidden) return;
+    if (error.status === 401) lock();
+    else syncError = 'Synchronization failed · showing stale evidence';
+  } finally {
+    syncing = false;
+    if (!document.hidden && attempt === generation) {
+      failures = syncError ? failures + 1 : 0;
+      updateRoom();
+    }
+    showSync();
+    if (requestUnlock) unlock();
+    else if ((resumePending || manualPending) && !document.hidden) refresh();
+    else schedule();
+  }
+}
+function resumeSync() {
+  failures = 0;
+  if (syncing || unlocking) resumePending = true;
+  else refresh();
 }
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    generation++;
-    if (unlocked) lock();
+    clearTimeout(pollTimer);
+    manualPending = false;
+    if (unlocked || unlocking) lock();
+    else generation++;
+  } else {
+    resumeSync();
   }
 });
-window.addEventListener('pagehide', lock);
-async function poll() {
-  if (busy || Date.now() - lastPoll < 25000) return;
-  lastPoll = Date.now();
-  const next = await get('/api/presence').catch(() => null);
-  if (!busy) {
-    failed = !accept(snapshot, next);
-    if (!failed) {
-      snapshot = next;
-      received = new Date().toISOString();
-    }
-    if (page === 'Room' && !$('dialog').open && !$('#list').contains(document.activeElement)) draw();
+window.addEventListener('pagehide', () => {
+  clearTimeout(pollTimer);
+  lock();
+});
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) resumeSync();
+});
+window.addEventListener('online', resumeSync);
+window.addEventListener('offline', () => {
+  syncError = 'Offline · synchronization unavailable';
+  failed = true;
+  updateRoom();
+});
+let pullStart;
+const touchOptions = { passive: true };
+document.addEventListener('touchstart', (event) => {
+  const finger = event.touches[0];
+  pullStart = page === 'Room' && window.scrollY <= 0 && !$('dialog').open && event.touches.length === 1
+    ? { x: finger.clientX, y: finger.clientY } : null;
+}, touchOptions);
+document.addEventListener('touchend', (event) => {
+  const finger = event.changedTouches[0];
+  if (pullStart && window.scrollY <= 0 && finger &&
+      finger.clientY - pullStart.y >= 72 && Math.abs(finger.clientX - pullStart.x) < 55) {
+    refresh({ manual: true });
   }
-}
-setInterval(() => {
-  if (unlocked && Date.now() - Date.parse(unlocked.observed) > ttl) lock();
-  if (!document.hidden) poll();
-}, 30000);
+  pullStart = null;
+}, touchOptions);
+document.addEventListener('touchcancel', () => { pullStart = null; }, touchOptions);
 refresh();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

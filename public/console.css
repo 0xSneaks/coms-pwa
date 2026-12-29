@@ -765,3 +765,15 @@ article .badge {
   margin-top: 16px;
   font-size: 0.78rem;
 }
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.header-actions button {
+  margin-right: 0;
+}
+#notice.sync-error {
+  color: #f5c382;
+}

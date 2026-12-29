@@ -7,7 +7,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const url = 'http://127.0.0.1:3000';
 const errors = [],
   writes = [];
-const out = 'docs/crew';
+const out = process.env.COMS_BROWSER_OUTPUT || 'docs/crew';
 await mkdir(out, { recursive: true });
 try {
   for (const width of [393, 320, 430]) {
@@ -111,7 +111,7 @@ try {
       }),
     );
     await tap('menu');
-    await tap('reload');
+    await p.locator('dialog [data-action=reload]').tap();
     await p.waitForSelector('.Stale');
     console.log(
       width,
@@ -152,11 +152,14 @@ try {
     }),
     false,
   );
+  await app.route('**/api/presence', (route) => route.fulfill({
+    json: { generatedAt: new Date().toISOString(), agents: {} },
+  }));
   await offline.setOffline(false);
   await app.click('[data-action=Room]');
   await app.click('[data-action=menu]');
-  await app.click('[data-action=reload]');
-  await app.waitForFunction(() => !document.querySelector('#notice').textContent);
+  await app.click('dialog [data-action=reload]');
+  await app.waitForFunction(() => document.querySelector('#notice').textContent.includes('Last successful sync'));
   await offline.close();
   console.log(
     'Keyboard, decorative motion pause, offline shell, legacy cache removal and private record exclusion, reconnect passed',

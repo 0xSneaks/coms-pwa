@@ -5,10 +5,11 @@
 //
 //   node test/e2e-send.mjs        (needs the `playwright` package + Chromium)
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { handlePresence } from '../lib/presence.mjs';
 import { handleStatus } from '../lib/status.mjs';
 import { handleOrder, handleRegister } from '../lib/handlers.mjs';
 import { fakeGitHub } from './webauthn-helper.mjs';
@@ -22,6 +23,19 @@ const BOARD = '# BOARD\n\n## 📬 Latest handoffs\n- [codex → muse] owner-test
 const gh = fakeGitHub({ board: BOARD });
 const env = { SESSION_SECRET: 'e'.repeat(40), SETUP_CODE: 'setup-e2e-code', GITHUB_TOKEN: 'fake', RP_ID: 'localhost' };
 const results = [];
+const tree = 'a'.repeat(40);
+let archived = ['2026-01-02_1234_astra_test-only.md'];
+let roomDown = false;
+let presenceReads = 0;
+let roomRefreshes = 0;
+const roomFetch = (url, init) => {
+  if (roomDown) return Response.json({}, { status: 502 });
+  if (url.endsWith('/git/trees/HEAD'))
+    return Response.json({ tree: [{ path: 'handoffs', type: 'tree', sha: tree }] });
+  if (url.endsWith('/git/trees/' + tree))
+    return Response.json({ tree: archived.map((path) => ({ path, type: 'blob' })) });
+  return gh.fetchImpl(url, init);
+};
 const check = (name, ok, detail = '') => { results.push(ok); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); };
 
 const server = http.createServer(async (req, res) => {
@@ -29,8 +43,16 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname.startsWith('/api/')) {
     const chunks = []; for await (const c of req) chunks.push(c);
     const request = new Request(url, { method: req.method, headers: req.headers, body: req.method === 'POST' ? Buffer.concat(chunks) : undefined });
-    const handler = url.pathname === '/api/status' ? handleStatus : url.pathname === '/api/order' ? handleOrder : handleRegister;
-    const out = await handler(request, env, { fetch: gh.fetchImpl, limit: () => true, limitChallenge: () => true, limitSend: () => true });
+    const routes = { '/api/status': handleStatus, '/api/order': handleOrder,
+      '/api/presence': handlePresence, '/api/passkey/register': handleRegister };
+    if (url.pathname === '/api/presence') presenceReads++;
+    if (url.pathname === '/api/status' && JSON.parse(Buffer.concat(chunks).toString()).action === 'room-refresh')
+      roomRefreshes++;
+    const handler = routes[url.pathname];
+    const out = await handler(request, env, {
+      fetch: handler === handleStatus ? roomFetch : gh.fetchImpl,
+      limit: () => true, limitChallenge: () => true, limitSend: () => true
+    });
     res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(Buffer.from(await out.arrayBuffer()));
     return;
   }
@@ -43,7 +65,9 @@ env.ORIGIN = `http://localhost:${server.address().port}`;
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath: process.env.CHROMIUM_PATH} : {});
 try {
-  const page = await (await browser.newContext()).newPage();
+  const page = await (await browser.newContext({
+    viewport: { width: 393, height: 852 }, hasTouch: true, reducedMotion: 'reduce'
+  })).newPage();
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
@@ -72,6 +96,7 @@ try {
   const board = gh.files.get('BOARD.md').text;
   check('order file + board line written', orders.length === 1 && board.includes('- [sneaks → all] general · REACT: E2E: wire the relay · OPEN'));
 
+  await page.clock.install();
   await page.goto(env.ORIGIN);
   await page.click('[data-action=Missions]');
   gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → codex] owner-test · Private test record',sha:'fixture'});
@@ -103,6 +128,67 @@ try {
   await page.click('[data-action="calls:"]');
   check('check-in appears with exact owner order', (await page.innerText('dialog')).includes('01:15 ET') && (await page.getAttribute('dialog a','href')).endsWith('orders/2026-10-25_0100_abcdef012345.md'));
   await page.click('dialog .close');
+  await page.click('nav [data-action=Room]');
+  const astra = page.locator('[data-action="inspect:astra"]');
+  check('archived board evidence never claims Astra is working',
+    /Activity unknown.*stale record.*Board handoff archive/s.test(await astra.innerText()));
+  check('initial owner snapshot records last successful sync',
+    (await page.innerText('#notice')).includes('Last successful sync'));
+  gh.files.set('TICKETS.md', {
+    text: '## #007 · DONE · request · [a → codex] owner-test · Private test record', sha: 'completed'
+  });
+  const refresh = page.getByRole('button', { name: 'Refresh Crew Room' });
+  const roomRead = () => page.waitForResponse((response) =>
+    response.url().endsWith('/api/status') && response.request().postDataJSON().action === 'room-refresh');
+  let received = roomRead();
+  await refresh.click();
+  check('header refresh re-reads the authoritative snapshot', (await received).ok());
+  await page.click('nav [data-action=Missions]');
+  check('completed ticket updates Missions after refresh', (await page.innerText('#list')).includes('Completed'));
+  await page.click('nav [data-action=Room]');
+
+  received = roomRead();
+  await page.evaluate(() => {
+    const finger = (y) => new Touch({ identifier: 1, target: document.body, clientX: 160, clientY: y });
+    document.body.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [finger(100)] }));
+    document.body.dispatchEvent(new TouchEvent('touchend', { bubbles: true, changedTouches: [finger(200)] }));
+  });
+  check('downward gesture refreshes the owner backend', (await received).ok());
+  await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Last successful sync'));
+  received = roomRead();
+  await page.clock.fastForward(30000);
+  check('visible Crew Room polls owner state after 30 seconds', (await received).ok());
+  roomDown = true;
+  received = roomRead();
+  await refresh.click();
+  check('upstream read failure returns 502', (await received).status() === 502);
+  await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('stale evidence'));
+  check('failed refresh retains explicitly stale evidence',
+    /Activity unknown.*stale record/s.test(await astra.innerText()));
+  const retries = roomRefreshes;
+  await page.clock.fastForward(30000);
+  check('failed requests back off past the regular polling interval', roomRefreshes === retries);
+  roomDown = false;
+  received = roomRead();
+  await page.clock.fastForward(30000);
+  check('automatic retry recovers after upstream failure', (await received).ok());
+  await page.waitForFunction(() => !document.querySelector('#notice').classList.contains('sync-error'));
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  check('backgrounding clears private evidence', !(await astra.innerText()).includes('Board handoff archive'));
+  const readsBefore = presenceReads;
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('Board locked'));
+  check('foreground synchronizes immediately while preserving the owner lock', presenceReads > readsBefore);
+  await page.locator('[data-action=unlock]').click();
+  await page.waitForSelector('[data-action=lock]');
+  await page.click('nav [data-action=Coms]');
   await page.click('[data-action=lock]');
   check('lock clears feed, filters and tickets', !/private signal|Private test record|owner-test/.test(await page.content()));
   check('lock removes roll call history',await page.locator('[data-action="calls:"]').count()===0 && !(await page.content()).includes('abcdef012345'));
@@ -119,6 +205,24 @@ try {
   await page.click('#post');
   await page.waitForFunction(()=>document.querySelector('dialog').innerText.includes('Recorded on board'));
   check('crew-wide board receipt leaves delivery unknown', (await page.innerText('dialog')).includes('Delivery and ACK unknown') && gh.files.get('BOARD.md').text.includes('Virtual board test'));
+  if (process.env.COMS_ARCHIVE_CHECKOUT) {
+    const checkout = process.env.COMS_ARCHIVE_CHECKOUT;
+    archived = await readdir(join(checkout, 'handoffs'));
+    for (const file of ['BOARD.md', 'TICKETS.md']) {
+      gh.files.set(file, { text: await readFile(join(checkout, file), 'utf8'), sha: 'local-checkout' });
+    }
+    await page.goto(env.ORIGIN);
+    await page.locator('[data-action=unlock]').click();
+    await page.waitForSelector('[data-action=lock]');
+    await page.click('[data-action="inspect:astra"]');
+    const href = await page.locator('dialog a').filter({ hasText: 'Open recorded handoff' }).getAttribute('href');
+    const name = decodeURIComponent(new URL(href).pathname.split('/').at(-1));
+    check('genuine Astra archive record reaches the Crew Room through the loopback API',
+      archived.includes(name) && /_astra_/.test(name) &&
+      (await page.innerText('dialog')).includes('Activity unknown'));
+    if (process.env.COMS_ARCHIVE_SCREENSHOT)
+      await page.screenshot({ path: process.env.COMS_ARCHIVE_SCREENSHOT });
+  }
   await page.goto(env.ORIGIN+'/classic.html');
   await page.fill('#command-input','Test rejected assertion');
   await page.click('[data-command="check"]');
