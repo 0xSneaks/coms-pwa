@@ -1,0 +1,7 @@
+{
+  "name": "crew-worker-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test dispatcher.test.mjs" },
+  "dependencies": { "@docker/sandbox-sdk": "0.1.2" }
+}
