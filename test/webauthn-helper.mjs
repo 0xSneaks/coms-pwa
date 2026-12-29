@@ -75,7 +75,7 @@ export function fakeGitHub({ board, boardConflicts = 0, boardFail = 0 } = {}) {
       }
       const sha = `sha${++shaN}`;
       files.set(path, { text, sha });
-      return reply(cur ? 200 : 201, { content: { html_url: `https://github.com/x/y/blob/main/${path}` }, commit: { html_url: `https://github.com/x/y/commit/${sha}` } });
+      return reply(cur ? 200 : 201, { content: { sha, html_url: `https://github.com/x/y/blob/main/${path}` }, commit: { html_url: `https://github.com/x/y/commit/${sha}` } });
     }
     return reply(405, {});
   };

@@ -711,6 +711,7 @@ function draft(id) {
         .join('') +
       '</div>' +
       '<label>Project<input id="project" maxlength="40" value="general"></label><label>Message<textarea maxlength="2000" rows="5"></textarea></label>' +
+      '<label><input type="checkbox" id="discussion"> Discussion mode — crew discusses back and forth (max 3 rounds x 3, then synthesis)</label>' +
       '<p id="privacy"></p>' +
       btn('review', 'Review draft', 'wide bright') +
       '<p role="status" id="result"></p>',
@@ -733,7 +734,8 @@ function draft(id) {
 function review() {
   const type = $('#audience').value,
     project = $('#project').value.trim(),
-    text = $('textarea').value.trim();
+    text = $('textarea').value.trim(),
+    discussion = $('#discussion')?.checked === true || /\bdiscussion mode\b/i.test(text);
   const ids = Array.from(document.querySelectorAll('#recipients input:checked'), (el) => el.value);
   const audience = $('#recipients').hidden ? type : ids.join(', ');
   if (
@@ -761,7 +763,7 @@ function review() {
     '</pre>' +
     btn('edit', 'Edit draft') +
     (all
-      ? '<p>Posts a crew-wide order to AI COMS.</p><button class="wide bright" id="post">Verify & post to all</button>'
+      ? '<p>Posts a crew-wide order to AI COMS.' + (discussion ? ' Discussion mode ON: panel discusses up to 3 rounds, then synthesis. You can stop it.' : '') + '</p><button class="wide bright" id="post">Verify & post to all</button>'
       : '<p>Local draft only. Copying places this text on your device clipboard. No delivery.</p><button class="wide" id="copy-draft">Copy addressed draft</button>') +
     '<p role="status"></p>';
   const form = $('article');
@@ -791,9 +793,53 @@ function review() {
     $('#post').onclick = async () => {
       box.querySelectorAll('button').forEach((b) => (b.disabled = true));
       const output = box.querySelector('[role=status]');
-      output.textContent = 'Verifying…';
+      const ctl = new AbortController();
+      let stopBtn = null;
+      if (discussion) {
+        stopBtn = document.createElement('button');
+        stopBtn.className = 'wide';
+        stopBtn.textContent = 'Stop discussion';
+        stopBtn.onclick = () => { ctl.abort(); output.textContent = 'Stopping discussion… check AI COMS for what landed.'; };
+        box.append(stopBtn);
+      }
+      output.textContent = discussion ? 'Verifying… posting, discussion running (up to 3 rounds)…' : 'Verifying… posting, panel replying…';
       try {
-        output.textContent = receipt(await sendOrder({ kind: 'message', project, text }));
+        const result = await sendOrder({ kind: 'message', project, text, discussion, signal: ctl.signal });
+        if (stopBtn) stopBtn.remove();
+        output.textContent = receipt(result);
+        const panel = result.panel;
+        if (panel?.replies?.length) {
+          if (panel.mode === 'discussion') {
+            const meta = document.createElement('p');
+            meta.textContent = 'Discussion: ' + panel.rounds + '/3 rounds · ' + panel.replies.length + '/9 messages · stopped: ' + panel.stopped;
+            box.append(meta);
+          }
+          for (const r of panel.replies) {
+            const div = document.createElement('div');
+            const head = document.createElement('b');
+            head.textContent = (r.round ? 'Round ' + r.round + ' · ' : '') + r.label + ' · ' + new Date(r.at).toLocaleTimeString();
+            const body = document.createElement('p');
+            body.textContent = r.content;
+            div.append(head, body);
+            box.append(div);
+          }
+          if (panel.synthesis) {
+            const div = document.createElement('div');
+            const head = document.createElement('b');
+            head.textContent = panel.synthesis.label;
+            const body = document.createElement('p');
+            body.textContent = panel.synthesis.content;
+            div.append(head, body);
+            box.append(div);
+          }
+          const note = document.createElement('p');
+          note.textContent = 'ChatGPT/Claude/Codex/Astra are poke-only — they reply on the board, not live here.';
+          box.append(note);
+        } else if (panel) {
+          const note = document.createElement('p');
+          note.textContent = 'Panel unavailable right now — your message is on the board for the crew.';
+          box.append(note);
+        }
       } catch {
         output.textContent = 'Posting unconfirmed. Check AI COMS before retrying.';
       }

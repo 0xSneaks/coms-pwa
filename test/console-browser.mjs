@@ -90,7 +90,10 @@ try {
     await tap('close');
     await tap('Control');
     await screenshot('Control');
-    assert.equal(await p.locator('button:disabled').count(), 4);
+    // Connect device / Pause / Emergency stop stay disabled (no provider);
+    // Talk to crew is enabled (Phase 1, #176).
+    assert.equal(await p.locator('button:disabled').count(), 3);
+    assert.equal(await p.locator('button[data-action="draft"]:not(:disabled)').count(), 1);
     await tap('limits');
     assert.match(await p.innerText('dialog'), /Secure context/);
     assert.match(await p.innerText('dialog'), /Authorized session/);

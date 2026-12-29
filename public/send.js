@@ -10,10 +10,10 @@ const toB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 
 export const MAX_SEND = 2000;
 
-async function post(path, body) {
+async function post(path, body, signal) {
   let res;
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin', signal });
   } catch { throw new Error('Connection interrupted. Check the board before retrying.'); }
   let data = {};
   try { data = await res.json(); } catch { /* keep {} */ }
@@ -26,12 +26,12 @@ export function passkeySupported() {
 }
 
 // -> { orderUrl, commitUrl, boardUpdated, orderPath }
-export async function sendOrder({ kind, text, project }) {
+export async function sendOrder({ kind, text, project, discussion = false, signal }) {
   if (!passkeySupported()) throw new Error('This browser has no passkey support. Use Copy instead.');
   if (text.length > MAX_SEND) throw new Error(`Send takes up to ${MAX_SEND.toLocaleString()} characters. Copy works for longer text.`);
   // The exact order goes with the challenge request: the server binds it to
   // this Face ID approval and refuses a different text at send time.
-  const { options, token } = await post('/api/order', { action: 'challenge', kind, text, project });
+  const { options, token } = await post('/api/order', { action: 'challenge', kind, text, project, discussion });
   let cred;
   try {
     cred = await navigator.credentials.get({ publicKey: {
@@ -51,8 +51,8 @@ export async function sendOrder({ kind, text, project }) {
       signature: toB64u(r.signature), userHandle: r.userHandle ? toB64u(r.userHandle) : undefined
     }
   };
-  const body = { action: 'send', token, assertion, kind, text, project };
-  let result = await post('/api/order', body);
+  const body = { action: 'send', token, assertion, kind, text, project, discussion };
+  let result = await post('/api/order', body, signal);
   // Saved but not on the board yet: re-send the SAME approval (same token =
   // same order file), which only adds the missing board line. Never a new order.
   for (let i = 0; i < 2 && !result.boardUpdated; i++) {
