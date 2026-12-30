@@ -1,3 +1,4 @@
+import { recentResults, resultDetail } from './room-results.js';
 import { fetchStatus, refreshRoom } from './status.js';
 import { sendOrder } from './send.js';
 import {
@@ -480,7 +481,7 @@ function message(e) {
 }
 function draw() {
   if (page === 'Room' && !roster.length) {
-    $('#list').innerHTML = btn('reload', 'Retry');
+    $('#list').innerHTML = recentResults(unlocked, { btn, h, date }) + btn('reload', 'Retry');
     return;
   }
   if (!unlocked && ['Missions', 'Coms'].includes(page)) {
@@ -488,7 +489,7 @@ function draw() {
     return;
   }
   let html = '';
-  if (page === 'Room') html = roomView();
+  if (page === 'Room') html = recentResults(unlocked, { btn, h, date }) + roomView();
   if (page === 'Missions')
     html =
       '<p>' +
@@ -808,6 +809,7 @@ function review() {
         if (stopBtn) stopBtn.remove();
         output.textContent = receipt(result);
         const panel = result.panel;
+        if (unlocked && panel?.panelBoardUpdated) refresh({ manual: true });
         if (panel?.replies?.length) {
           if (panel.mode === 'discussion') {
             const meta = document.createElement('p');
@@ -844,6 +846,30 @@ function review() {
         output.textContent = 'Posting unconfirmed. Check AI COMS before retrying.';
       }
     };
+}
+function auditTickets() {
+  if (!unlocked) return;
+  const attempt = generation;
+  modal('Check tickets', '<p>Compare numbered requests on the board with the ticket registry. ' +
+    'Save a signed report to AI COMS and link it on the board. No ticket edits, model calls or Docker.</p>' +
+    btn('confirm-audit', 'Verify & run check', 'wide bright') + '<p role="status" id="audit-status"></p>');
+  const button = $('[data-action="confirm-audit"]');
+  const status = $('#audit-status');
+  button.onclick = async () => {
+    if (attempt !== generation || !unlocked || button.disabled) return;
+    button.disabled = true;
+    status.textContent = 'Waiting for your passkey…';
+    try {
+      const reply = await sendOrder({ kind: 'audit', text: '', project: 'ai-coms' });
+      if (attempt !== generation || !unlocked) return;
+      if (status.isConnected && $('dialog').open)
+        modal('Ticket check', resultDetail(reply.result, { h, date }) +
+          (reply.boardUpdated ? '' : '<p>Report saved. Board link unconfirmed.</p>'));
+      refresh({ manual: true });
+    } catch {
+      status.textContent = 'Check unconfirmed. Refresh Room before trying again.';
+    }
+  };
 }
 function navigate(target) {
   if (['Crew', 'Command'].includes(target)) {
@@ -887,6 +913,14 @@ document.addEventListener('click', (e) => {
       $('#audience').value = 'Project team';
       $('#audience').onchange();
       break;
+    case 'audit':
+      auditTickets();
+      break;
+    case 'result': {
+      const result = unlocked?.results?.find(r => !r.unavailable && r.path === id);
+      if (result) modal('Crew result', resultDetail(result, { h, date }));
+      break;
+    }
     case 'draft':
       draft(id);
       break;

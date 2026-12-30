@@ -1,7 +1,8 @@
-const CACHE = 'sneaks-coms-shell-v29-live-panel';
+const CACHE = 'sneaks-coms-shell-v30-room-results';
 const SHELL = [
   './classic.html',
   './console.js',
+  './room-results.js',
   './records.js',
   './console.css',
   './boiler-bot-avatar.svg',
