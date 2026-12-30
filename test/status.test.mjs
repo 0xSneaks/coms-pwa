@@ -221,7 +221,7 @@ test('room records require owner verification, exclude full ticket bodies and ca
   assert.equal(r.body.tickets[0].number,'173');
   assert.equal(r.body.tickets[0].target,'b');
   assert.ok(!JSON.stringify(r.body).includes('excluded'));
-  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET'],['HEAD','GET']]);
+  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET'],['HEAD','GET'],['room-index.md','GET']]);
 });
 
 test('room refresh is read-only, short-lived, origin-bound and re-reads durable records', async () => {

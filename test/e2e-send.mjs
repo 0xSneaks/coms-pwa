@@ -51,6 +51,7 @@ const server = http.createServer(async (req, res) => {
     const handler = routes[url.pathname];
     const out = await handler(request, env, {
       fetch: handler === handleStatus ? roomFetch : gh.fetchImpl,
+      panelFetch: async () => Response.json({ choices: [{ message: { content: 'Local panel answer [CONSENSUS]' } }] }),
       limit: () => true, limitChallenge: () => true, limitSend: () => true
     });
     res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(Buffer.from(await out.arrayBuffer()));
@@ -140,6 +141,36 @@ try {
   const refresh = page.getByRole('button', { name: 'Refresh Crew Room' });
   const roomRead = () => page.waitForResponse((response) =>
     response.url().endsWith('/api/status') && response.request().postDataJSON().action === 'room-refresh');
+  gh.files.get('BOARD.md').text += '\n- **#007** [OPEN] · Test\n';
+  const auditRead = roomRead();
+  await page.click('[data-action=audit]');
+  await page.click('[data-action=confirm-audit]');
+  const auditRoom = await (await auditRead).json();
+  check('passkey ticket check exits and refreshes automatically', auditRoom.results[0]?.cleanup === 'exited');
+  await page.click('dialog .close');
+  await page.click('[data-action^="result:worker-receipts/"]');
+  check('signed report opens in Room', (await page.innerText('dialog')).includes('#007 · board OPEN / registry DONE'));
+  await page.click('dialog .close');
+  env.EXPERIENTIAL_API_KEY = 'local-fixture-only';
+  await page.click('nav [data-action=Coms]');
+  await page.click('[data-action=draft]');
+  await page.fill('textarea', 'Discussion mode: local test');
+  await page.click('[data-action=review]');
+  const panelRead = roomRead();
+  await page.click('#post');
+  const panelRoom = await (await panelRead).json();
+  check('brokered panel exits before automatic Room delivery', panelRoom.results[0]?.cleanup === 'exited' &&
+    panelRoom.results[0].replies.length === 3 && !!panelRoom.results[0].synthesis);
+  await page.click('dialog .close');
+  await page.click('nav [data-action=Room]');
+  gh.files.get('BOARD.md').text = gh.files.get('BOARD.md').text.split('\n').filter(l => !l.includes('[room result]')).join('\n');
+  const archiveRead = roomRead();
+  await refresh.click();
+  check('both receipts survive board archival', (await (await archiveRead).json()).results.length === 2);
+  await page.click('[data-action^="result:orders/"]');
+  check('authenticated discussion reopens in Room', (await page.innerText('dialog')).includes('Local panel answer'));
+  await page.click('dialog .close');
+  delete env.EXPERIENTIAL_API_KEY;
   let received = roomRead();
   await refresh.click();
   check('header refresh re-reads the authoritative snapshot', (await received).ok());
@@ -191,6 +222,7 @@ try {
   await page.click('nav [data-action=Coms]');
   await page.click('[data-action=lock]');
   check('lock clears feed, filters and tickets', !/private signal|Private test record|owner-test/.test(await page.content()));
+  check('lock clears Crew results', !/Local panel answer|Discussion mode: local test|status mismatches/.test(await page.content()));
   check('lock removes roll call history',await page.locator('[data-action="calls:"]').count()===0 && !(await page.content()).includes('abcdef012345'));
   await page.click('nav [data-action=Room]');
   await page.click('[data-action="inspect:codex"]');
@@ -222,6 +254,14 @@ try {
       (await page.innerText('dialog')).includes('Activity unknown'));
     if (process.env.COMS_ARCHIVE_SCREENSHOT)
       await page.screenshot({ path: process.env.COMS_ARCHIVE_SCREENSHOT });
+    await page.click('dialog .close');
+    const archiveAudit = roomRead();
+    await page.click('[data-action=audit]');
+    await page.click('[data-action=confirm-audit]');
+    const report = (await (await archiveAudit).json()).results[0];
+    check('checkout status comparison returns to Room after worker exit',
+      report.kind === 'audit' && report.cleanup === 'exited' && report.sources?.board === 'local-checkout',
+      report.replies[0].content.split('\n')[0]);
   }
   await page.goto(env.ORIGIN+'/classic.html');
   await page.fill('#command-input','Test rejected assertion');

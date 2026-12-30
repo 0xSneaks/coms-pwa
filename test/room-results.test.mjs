@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { handleOrder } from '../lib/handlers.mjs';
 import { handleStatus } from '../lib/status.mjs';
 import { compareTickets } from '../lib/check-orders.mjs';
+import { dispatchPanel } from '../lib/panel-dispatch.mjs';
 import { recentResults, resultDetail } from '../public/room-results.js';
 import { fakeGitHub, makeAuthenticator } from './webauthn-helper.mjs';
 
@@ -41,7 +42,7 @@ function setup(opts = {}) {
     assert.equal(response.headers.get('cache-control'), 'no-store');
     return response.json();
   }
-  return { order, status, proof, gh, env, unlock, calls: () => calls };
+  return { order, status, proof, gh, env, unlock, deps, calls: () => calls };
 }
 
 test('verified audit runs a fixed worker, saves one result, restores on refresh and re-unlock', async () => {
@@ -145,4 +146,127 @@ test('duplicate IDs are ambiguous and never silently overwrite',async () => {
   const check = await compareTickets(board+'- **#175** [OPEN]\n',tickets);
   assert.equal(check.count,2);
   assert.match(check.examples[1],/AMBIGUOUS/);
+});
+
+test('simultaneous approvals have one ticket claim and one verified final write', async () => {
+  const x = setup();
+  const body = await x.proof(audit);
+  const responses = await Promise.all([x.order(body), x.order(body)]);
+  const saved = await (await x.order(body)).json();
+  assert.ok(responses.some(r => r.ok));
+  const writes = x.gh.calls.filter(c => c.path === saved.orderPath && c.method === 'PUT');
+  assert.equal(writes.filter(c => c.body.sha).length, 1);
+  assert.equal(saved.result.cleanup, 'exited');
+  assert.equal(saved.roomIndexed, true);
+});
+
+test('pending, missing SHA, lost claim and validation failures never dispatch models', async () => {
+  for (const mode of ['pending', 'missing', 'changed', 'conflict', 'offline']) {
+    const x = setup();
+    x.deps.fetch = async (url, init) => {
+      if (url.endsWith('_panel.md') && init.method === 'PUT') {
+        if (mode === 'offline') throw Error('network');
+        if (mode === 'conflict') return Response.json({}, { status: 422 });
+        const response = await x.gh.fetchImpl(url, init);
+        if (mode === 'changed') x.gh.files.get(x.gh.calls.at(-1).path).text = 'other';
+        if (mode === 'pending') return Response.json({}, { status: 409 });
+        if (mode === 'missing') return Response.json({}, { status: 201 });
+        return response;
+      }
+      return x.gh.fetchImpl(url, init);
+    };
+    const body = await x.proof(message);
+    const { panel } = await (await x.order(body)).json();
+    assert.equal(panel.status, 'unavailable', mode);
+    assert.ok(!panel.already);
+    assert.equal(x.calls(), 0);
+    assert.deepEqual((await x.unlock()).results, []);
+  }
+});
+
+test('final conflict cannot publish an unverified pointer or repeat panel work', async () => {
+  const x = setup();
+  x.deps.fetch = (url, init) => url.endsWith('_panel.md') && init.method === 'PUT' && JSON.parse(init.body).sha
+    ? Response.json({}, { status: 409 }) : x.gh.fetchImpl(url, init);
+  const body = await x.proof(message);
+  const { panel } = await (await x.order(body)).json();
+  assert.equal(panel.persisted, false);
+  assert.equal(panel.status, 'unconfirmed');
+  assert.equal(panel.panelBoardUpdated, false);
+  assert.equal((await (await x.order(body)).json()).panel.status, 'unavailable');
+  assert.equal(x.calls(), 3);
+  assert.deepEqual((await x.unlock()).results, []);
+});
+
+test('lost links repair from a signed receipt even when model calls are rate limited', async () => {
+  const x = setup();
+  const body = await x.proof(message);
+  let blocked = true;
+  x.deps.fetch = (url, init) => blocked && url.endsWith('room-index.md') && init.method === 'PUT'
+    ? Response.json({}, { status: 503 }) : x.gh.fetchImpl(url, init);
+  const { panel } = await (await x.order(body)).json();
+  assert.equal(panel.roomIndexed, false);
+  x.gh.files.get('BOARD.md').text = board;
+  blocked = false;
+  x.deps.limitPanel = () => false;
+  const repaired = (await (await x.order(body)).json()).panel;
+  assert.ok(repaired.already && repaired.roomIndexed && repaired.panelBoardUpdated);
+  assert.equal(x.calls(), 3);
+  x.gh.files.get('BOARD.md').text = board;
+  assert.deepEqual((await x.unlock()).results[0].replies, panel.replies);
+  x.gh.files.get(panel.panelPath).text += 'invalid';
+  assert.equal((await (await x.order(body)).json()).panel.status, 'unavailable');
+  assert.equal(x.calls(), 3);
+});
+
+test('concurrent assignments retain both results after board compaction', async () => {
+  const x = setup();
+  const bodies = await Promise.all([x.proof(audit), x.proof(message)]);
+  const [a, b] = await Promise.all(bodies.map(async body => (await x.order(body)).json()));
+  x.gh.files.delete('BOARD.md');
+  const paths = (await x.unlock()).results.map(r => r.path);
+  assert.deepEqual(paths.sort(), [a.orderPath, b.panel.panelPath].sort());
+});
+
+test('a modified index cannot nominate a private path', async () => {
+  const x = setup();
+  await x.order(await x.proof(audit));
+  x.gh.files.get('BOARD.md').text = board;
+  x.gh.files.get('worker-receipts/room-index.md').text = 'orders/../../private';
+  assert.deepEqual((await x.unlock()).results, []);
+  assert.ok(!x.gh.calls.some(c => c.path.includes('private')));
+});
+
+test('lost receipt acknowledgement recovers exact content without repeated model work', async () => {
+  const x = setup();
+  let lost = 0;
+  x.deps.fetch = async (url, init) => {
+    const response = await x.gh.fetchImpl(url, init);
+    if (url.endsWith('_panel.md') && init.method === 'PUT' && JSON.parse(init.body).sha) {
+      lost++;
+      throw Error('ack lost');
+    }
+    return response;
+  };
+  const body = await x.proof(message);
+  const { panel } = await (await x.order(body)).json();
+  assert.ok(panel.persisted && panel.roomIndexed);
+  assert.equal(lost, 1);
+  assert.equal(x.calls(), 3);
+  assert.deepEqual((await x.unlock()).results[0].replies, panel.replies);
+});
+
+test('owner stop cancels broker requests and exits without a successful receipt', async () => {
+  const controller = new AbortController();
+  const signals = [];
+  const fetchImpl = async (url, init) => {
+    signals.push(init.signal);
+    controller.abort();
+    return new Response(null, { status: 503 });
+  };
+  const stopped = await dispatchPanel({ ...message, discussion: true }, Date.now(), 'test', fetchImpl, controller.signal);
+  assert.equal(stopped.status, 'unavailable');
+  assert.equal(signals.length, 1);
+  assert.ok(signals.every(s => s.aborted));
+  assert.deepEqual(stopped.replies, []);
 });

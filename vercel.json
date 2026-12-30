@@ -2,7 +2,11 @@
   "framework": null,
   "git": { "deploymentEnabled": { "codex-176-room-results": false } },
   "outputDirectory": "public",
-  "functions": { "api/order.js": { "includeFiles": "lib/ticket-check.mjs" } },
+  "functions": {
+    "api/order.js": {
+      "includeFiles": "{lib/ticket-check.mjs,lib/panel-worker.mjs,lib/exp-panel.mjs,lib/result-store.mjs,lib/room-results.mjs,lib/order.mjs,public/commands.js}"
+    }
+  },
   "headers": [
     {"source":"/((?!zen-board[.]html$).*)","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"X-Frame-Options","value":"DENY"},{"key":"Cross-Origin-Opener-Policy","value":"same-origin"},{"key":"Cross-Origin-Resource-Policy","value":"same-origin"},{"key":"Permissions-Policy","value":"camera=(), microphone=(), geolocation=(), payment=(), usb=()"},{"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"}]},
     {"source":"/zen-board.html","headers":[{"key":"X-Content-Type-Options","value":"nosniff"},{"key":"Referrer-Policy","value":"no-referrer"},{"key":"Cache-Control","value":"no-store"},{"key":"X-Robots-Tag","value":"noindex"},{"key":"Content-Security-Policy","value":"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'self' https://zen-trade-olive.vercel.app https://zen-trade-phantomcapais-projects.vercel.app; base-uri 'none'; form-action 'none'"}]},

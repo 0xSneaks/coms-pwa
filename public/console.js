@@ -809,7 +809,9 @@ function review() {
         if (stopBtn) stopBtn.remove();
         output.textContent = receipt(result);
         const panel = result.panel;
-        if (unlocked && panel?.panelBoardUpdated) refresh({ manual: true });
+        if (unlocked && (panel?.roomIndexed || panel?.panelBoardUpdated)) refresh({ manual: true });
+        if (panel?.persisted === false) output.textContent += ' Reply storage unconfirmed.';
+        else if (panel?.roomIndexed === false) output.textContent += ' Room delivery unconfirmed.';
         if (panel?.replies?.length) {
           if (panel.mode === 'discussion') {
             const meta = document.createElement('p');
@@ -839,7 +841,7 @@ function review() {
           box.append(note);
         } else if (panel) {
           const note = document.createElement('p');
-          note.textContent = 'Panel unavailable right now — your message is on the board for the crew.';
+          note.textContent = 'Panel reply unconfirmed. Check Crew results before sending again.';
           box.append(note);
         }
       } catch {
@@ -864,7 +866,8 @@ function auditTickets() {
       if (attempt !== generation || !unlocked) return;
       if (status.isConnected && $('dialog').open)
         modal('Ticket check', resultDetail(reply.result, { h, date }) +
-          (reply.boardUpdated ? '' : '<p>Report saved. Board link unconfirmed.</p>'));
+          (reply.boardUpdated ? '' : '<p>Report saved. Board link unconfirmed.</p>') +
+          (reply.roomIndexed ? '' : '<p>Room delivery unconfirmed.</p>'));
       refresh({ manual: true });
     } catch {
       status.textContent = 'Check unconfirmed. Refresh Room before trying again.';

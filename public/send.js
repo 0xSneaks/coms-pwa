@@ -55,9 +55,11 @@ export async function sendOrder({ kind, text, project, discussion = false, signa
   let result = await post('/api/order', body, signal);
   // Saved but not on the board yet: re-send the SAME approval (same token =
   // same order file), which only adds the missing board line. Never a new order.
-  for (let i = 0; i < 2 && !result.boardUpdated; i++) {
+  const needsRepair = () => !result.boardUpdated || result.roomIndexed === false ||
+    (result.panel?.persisted && (!result.panel.roomIndexed || !result.panel.panelBoardUpdated));
+  for (let i = 0; i < 2 && needsRepair() && !signal?.aborted; i++) {
     await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
-    try { result = await post('/api/order', body); } catch { break; }
+    try { result = await post('/api/order', body, signal); } catch { break; }
   }
   window.dispatchEvent(new CustomEvent('coms:order-sent'));
   return result;
