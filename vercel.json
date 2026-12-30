@@ -1,5 +1,6 @@
 {
   "framework": null,
+  "git": { "deploymentEnabled": { "codex-176-room-results": false } },
   "outputDirectory": "public",
   "functions": { "api/order.js": { "includeFiles": "lib/ticket-check.mjs" } },
   "headers": [
