@@ -15,6 +15,19 @@ test('handoff never establishes activity, missing data remains unknown', () => {
   assert.equal(signal(snapshot, 'a', false, now + 120001).state, 'Stale');
   assert.equal(signal({ ...snapshot, generatedAt: iso(2000) }, 'a', false, now).event, undefined);
 });
+test('a new assignment surfaces over stale history without creating a heartbeat or retiming the archive', () => {
+  const a = { lastSeen: iso(7200000), source: 'Board handoff archive', project: 'previous',
+    summary: 'Previous task', claimedAt: iso(60000), claim: 'room · publish', assignment: 'room' };
+  const data = { generatedAt: iso(10), agents: { a } };
+  const shown = signal(data, 'a', false, now);
+  assert.equal(shown.state, 'Unknown');
+  assert.equal(shown.event.summary, a.claim);
+  assert.equal(shown.event.lastSeen, a.claimedAt);
+  assert.equal(a.lastSeen, iso(7200000));
+  assert.equal(signal(data, 'a', true, now).state, 'Stale');
+  for (a.claimedAt of [iso(-1), iso(8000000), 'invalid', undefined])
+    assert.equal(signal(data, 'a', false, now).event.summary, 'Previous task');
+});
 test('reject future and regressing sources', () => {
   assert.ok(accept(null, snapshot, now));
   for (const d of [-1, 20]) assert.ok(!accept(snapshot, { ...snapshot, generatedAt: iso(d) }, now));

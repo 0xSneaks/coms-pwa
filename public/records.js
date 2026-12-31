@@ -14,13 +14,19 @@ export function valid(date, now = Date.now()) {
 }
 // Presence contains historical board evidence only. Never promote recency to runtime.
 export function signal(snapshot, id, failed, now = Date.now()) {
-  const event = snapshot?.agents?.[id];
+  let event = snapshot?.agents?.[id];
   if (
     !valid(snapshot?.generatedAt, now) ||
     !valid(event?.lastSeen, Date.parse(snapshot.generatedAt)) ||
     !event.source
   )
     return { state: 'Unknown' };
+  // Display the latest board action without changing the archive timestamp in the feed.
+  if (event.claim && valid(event.claimedAt, Date.parse(snapshot.generatedAt)) &&
+      Date.parse(event.claimedAt) >= Date.parse(event.lastSeen)) {
+    event = { ...event, source: 'Board claim', project: event.assignment,
+      lastSeen: event.claimedAt, summary: event.claim };
+  }
   const stale =
     failed || now - Date.parse(snapshot.generatedAt) > ttl || now - Date.parse(event.lastSeen) > 3600000;
   return { state: stale ? 'Stale' : 'Unknown', event };

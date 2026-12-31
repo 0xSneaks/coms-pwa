@@ -225,6 +225,22 @@ test('betty is a crew id (relay seat, audit author)', () => {
   assert.equal(b.agents.betty.lastSeen, '2026-12-15T22:05:00.000Z');
 });
 
+test('owner updates keep the exact archived handoff and date each board assignment separately', () => {
+  const file = '2026-11-01_2220_astra_coms-pwa.md';
+  const board = [
+    '## Latest handoffs',
+    '- [astra] coms-pwa · #176 release verified · [handoff](handoffs/' + file + ')',
+    '## Active claims',
+    '- [astra] coms-pwa · #174 checking cards · started 2026-11-01 23:29 ET'
+  ].join('\n');
+  const { astra } = ownerEvidence(board, NOW, [file]).agents;
+  assert.equal(astra.record, file);
+  assert.equal(astra.summary, '#176 release verified');
+  assert.equal(astra.claimedAt, new Date(NOW - 60000).toISOString());
+  assert.equal(astra.claim, 'coms-pwa · #174 checking cards');
+  assert.equal(ownerEvidence(board, NOW, [file.replace('coms-pwa','other')]).agents.astra.summary, undefined);
+});
+
 test('owner evidence rejects mismatched handoffs, future claims, undated activity and roll call mentions', () => {
   const board = [
     '## Latest handoffs',

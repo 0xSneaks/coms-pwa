@@ -132,7 +132,9 @@ try {
   await page.click('nav [data-action=Room]');
   const astra = page.locator('[data-action="inspect:astra"]');
   check('archived board evidence never claims Astra is working',
-    /Activity unknown.*stale record.*Board handoff archive/s.test(await astra.innerText()));
+    /Last handoff.*stale record.*test-only.*Board handoff archive/s.test(await astra.innerText()));
+  check('matching owner handoff shows its summary on the card',
+    (await page.locator('[data-action="inspect:codex"]').innerText()).includes('private signal'));
   check('initial owner snapshot records last successful sync',
     (await page.innerText('#notice')).includes('Last successful sync'));
   gh.files.set('TICKETS.md', {
@@ -171,6 +173,9 @@ try {
   check('authenticated discussion reopens in Room', (await page.innerText('dialog')).includes('Local panel answer'));
   await page.click('dialog .close');
   delete env.EXPERIENTIAL_API_KEY;
+  const et = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York',
+    dateStyle: 'short', timeStyle: 'short' }).format(new Date(Date.now() - 60000));
+  gh.files.get('BOARD.md').text += '\n## Active claims\n- [astra] release · #174 checking <cards> · started ' + et + ' ET\n';
   let received = roomRead();
   await refresh.click();
   check('header refresh re-reads the authoritative snapshot', (await received).ok());
@@ -178,6 +183,9 @@ try {
   check('completed ticket updates Missions after refresh', (await page.innerText('#list')).includes('Completed'));
   await page.click('nav [data-action=Room]');
 
+  check('owner refresh shows newer claim above old handoff as text',
+    /Task claimed.*#174 checking <cards>.*Board claim/s.test(await astra.innerText()) &&
+    await astra.locator('cards').count() === 0);
   received = roomRead();
   await page.evaluate(() => {
     const finger = (y) => new Touch({ identifier: 1, target: document.body, clientX: 160, clientY: y });
@@ -195,7 +203,7 @@ try {
   check('upstream read failure returns 502', (await received).status() === 502);
   await page.waitForFunction(() => document.querySelector('#notice').textContent.includes('stale evidence'));
   check('failed refresh retains explicitly stale evidence',
-    /Activity unknown.*stale record/s.test(await astra.innerText()));
+    /Task claimed.*stale record/s.test(await astra.innerText()));
   const retries = roomRefreshes;
   await page.clock.fastForward(30000);
   check('failed requests back off past the regular polling interval', roomRefreshes === retries);
@@ -209,7 +217,7 @@ try {
     Object.defineProperty(document, 'hidden', { configurable: true, value: true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  check('backgrounding clears private evidence', !(await astra.innerText()).includes('Board handoff archive'));
+  check('backgrounding clears private evidence', !/checking|Board claim|Board handoff archive/.test(await astra.innerText()));
   const readsBefore = presenceReads;
   await page.evaluate(() => {
     delete document.hidden;

@@ -229,6 +229,8 @@ function layout() {
 }
 function agentRow(a, grid) {
   const { state, event } = evidence(a.id);
+  const work = unlocked && event && (event.summary || event.project);
+  const label = event?.source === 'Board claim' ? 'Task claimed' : 'Last handoff';
   return btn(
     'inspect:' + a.id,
     bot(a.id) +
@@ -237,8 +239,9 @@ function agentRow(a, grid) {
       '</strong><span class="state ' +
       state +
       '">' +
-      (event ? 'Activity unknown · ' + (state === 'Stale' ? 'stale record' : 'board record') : 'Activity unknown') +
+      (work ? label + (state === 'Stale' ? ' · stale record' : '') : 'Activity unknown') +
       '</span>' +
+      (work ? '<span class="work-note">' + h(work) + '</span>' : '') +
       (event
         ? '<small>' + h(event.source) + ' · ' + date(event.lastSeen) + '</small>'
         : grid ? '' : '<small>Connection unknown</small>') +
@@ -374,6 +377,7 @@ function inspect(id) {
       fields({
         Connection: 'Unknown',
         Activity: 'Unknown',
+        'Latest board update': unlocked ? event?.summary || event?.project : null,
         'Board assignment': event?.assignment,
         'Last verified heartbeat': null,
         'Last recorded event': date(event?.lastSeen),

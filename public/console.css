@@ -276,6 +276,19 @@ strong {
   font-size: 0.78rem;
   margin-top: 4px;
 }
+.seat > div, .row > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.work-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: .85rem;
+  font-weight: 500;
+  margin: 5px 0;
+}
 .state:before,
 .message i {
   content: '';
