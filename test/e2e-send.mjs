@@ -26,9 +26,14 @@ const results = [];
 const tree = 'a'.repeat(40);
 let archived = ['2026-01-02_1234_astra_test-only.md'];
 let roomDown = false;
+let runReport = null;
 let presenceReads = 0;
 let roomRefreshes = 0;
 const roomFetch = (url, init) => {
+  if (url.endsWith('/runtime/runs.json?ref=crew-runtime') && !roomDown) {
+    const raw = JSON.stringify({version:1,agents:runReport ? {codex:runReport} : {}});
+    return Response.json({content:Buffer.from(raw).toString('base64')});
+  }
   if (roomDown) return Response.json({}, { status: 502 });
   if (url.endsWith('/git/trees/HEAD'))
     return Response.json({ tree: [{ path: 'handoffs', type: 'tree', sha: tree }] });
@@ -144,6 +149,40 @@ try {
   const roomRead = () => page.waitForResponse((response) =>
     response.url().endsWith('/api/status') && response.request().postDataJSON().action === 'room-refresh');
   gh.files.get('BOARD.md').text += '\n- **#007** [OPEN] · Test\n';
+  const codex = page.locator('[data-action="inspect:codex"]');
+  const update = async () => {
+    const read = roomRead();
+    await refresh.click();
+    await read;
+    await page.waitForFunction(() => !document.querySelector('#notice').textContent.includes('Synchronizing'));
+  };
+  const at = new Date(Date.now()-1000).toISOString();
+  runReport = {run:'abcde12345678901',job:'test',phase:'start',at,started:at};
+  await update();
+  check('owner sees a task start with provenance', /Running · test.*Self-report/s.test(await codex.innerText()));
+  await codex.click();
+  check('inspector distinguishes run and handoff', /self-report/.test(await page.innerText('dialog')) &&
+    (await page.innerText('dialog')).includes('owner-test'));
+  await page.click('dialog .close');
+  runReport=null;
+  await update();
+  runReport={run:'b123456789012345',job:'test',phase:'heartbeat',
+    started:new Date(Date.now()-97000).toISOString(),at:new Date(Date.now()-91000).toISOString()};
+  await update();
+  check('missing heartbeat clears executing state', (await codex.innerText()).includes('Run signal lost'));
+  runReport.phase='completed';
+  runReport.at=at;
+  await update();
+  check('reported exit ends the active state', (await codex.innerText()).includes('Last test completed'));
+  runReport.phase='heartbeat';
+  await update();
+  check('late heartbeat cannot revive a finished run', (await codex.innerText()).includes('Last test completed'));
+  await page.click('nav [data-action=Coms]');
+  check('private activity is visible in Coms', (await page.innerText('#list')).includes('Self-report · test · completed'));
+  await page.click('nav [data-action=Room]');
+  runReport=null;
+  await update();
+  check('no run falls back to board evidence', !(await codex.innerText()).includes('Self-report'));
   const auditRead = roomRead();
   await page.click('[data-action=audit]');
   await page.click('[data-action=confirm-audit]');
@@ -169,6 +208,9 @@ try {
   const archiveRead = roomRead();
   await refresh.click();
   check('both receipts survive board archival', (await (await archiveRead).json()).results.length === 2);
+  await page.click('[data-action="inspect:deepseek"]');
+  check('verified reply linked from its agent', (await page.innerText('dialog')).includes('Signed panel reply'));
+  await page.click('dialog .close');
   await page.click('[data-action^="result:orders/"]');
   check('authenticated discussion reopens in Room', (await page.innerText('dialog')).includes('Local panel answer'));
   await page.click('dialog .close');

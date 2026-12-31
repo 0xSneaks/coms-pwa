@@ -790,3 +790,5 @@ article .badge {
 #notice.sync-error {
   color: #f5c382;
 }
+.state.Executing { color: #a9f6d4; }
+.state.Executing:before { background: #67e4b0; }

@@ -83,3 +83,28 @@ export function milestone(p) {
 export function addressedTo(record, id) {
   return [record.target, record.author].some((list) => list?.split(/,\s*/).includes(id));
 }
+
+// Only the verified owner response carries reports. Never accept a public
+// snapshot, board claim or a panel reply as a live run.
+export const reportTTL = 90000;
+export function reportedRun(room, id, failed, now = Date.now()) {
+  const r = room?.reports?.[id];
+  if (!r || !valid(room.observed, now) || !valid(r.at, Date.parse(room.observed)) ||
+      !valid(r.started, Date.parse(r.at)) || !['build','test','review','research','check'].includes(r.job)) return;
+  const age = now - Date.parse(r.at);
+  if (['completed', 'failed', 'cancelled'].includes(r.phase)) {
+    if (age >= 86400000) return;
+    return { ...r, state: 'Unknown', label: 'Last ' + r.job + ' ' + r.phase };
+  }
+  if (!['start','heartbeat'].includes(r.phase) || age >= 600000) return;
+  const stale = failed || age >= reportTTL;
+  return { ...r, state: stale ? 'Stale' : 'Executing',
+    label: stale ? 'Run signal lost' : 'Running · ' + r.job };
+}
+
+export function panelReceipt(room, id) {
+  const model = { 'gpt-terra':'gpt-6.1-terra', deepseek:'deepseek-v3.2', grok:'grok-4.5' }[id];
+  if (!model) return;
+  return room?.results?.find(result => !result.unavailable && result.cleanup === 'exited' &&
+    ['discussion','panel'].includes(result.kind) && result.replies?.some(reply => reply.model === model));
+}

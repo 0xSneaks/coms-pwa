@@ -2,6 +2,7 @@ import { recentResults, resultDetail } from './room-results.js';
 import { fetchStatus, refreshRoom } from './status.js';
 import { sendOrder } from './send.js';
 import {
+  reportedRun, reportTTL, panelReceipt,
   eventTime,
   addressedTo,
   states,
@@ -65,7 +66,7 @@ let syncing = false,
   manualPending = false,
   unlocking = false,
   failures = 0,
-  pollTimer,
+  pollTimer, reportTimer,
   syncError = '',
   lastSync,
   environment,
@@ -91,8 +92,29 @@ document.addEventListener(
   },
   true,
 );
-const evidence = (id) =>
-  unlocked?.presence ? signal(unlocked.presence, id, Boolean(syncError)) : signal(snapshot, id, failed);
+function evidence(id) {
+  if (!unlocked) return signal(snapshot, id, failed);
+  const board = signal(unlocked.presence, id, Boolean(syncError));
+  const run = reportedRun(unlocked, id, Boolean(syncError));
+  return run ? { ...board, state: run.state, run } : board;
+}
+const runSummary = () => {
+  if (!unlocked) return 'Unlock for run reports';
+  if (syncError || !unlocked.reports) return 'Run feed unavailable';
+  const active = roster.filter(a => evidence(a.id).state === 'Executing').length;
+  return active ? active + ' reporting work' : 'No current run reports';
+};
+const panelSummary = () => !unlocked ? 'Unlock to check panel setup' :
+  unlocked.panelConfigured ? 'EXP configured · reply unverified' : 'EXP unavailable · board posts only';
+function updateReportClock() {
+  clearTimeout(reportTimer);
+  if (!unlocked) return;
+  const now = Date.now();
+  const deadlines = Object.values(unlocked.reports || {}).flatMap(r =>
+    (['start','heartbeat'].includes(r.phase) ? [reportTTL, 600000] : [86400000])
+      .map(ms => Date.parse(r.at) + ms).filter(t => t > now));
+  if (deadlines.length) reportTimer = setTimeout(() => updateRoom(), Math.min(...deadlines) - now + 1);
+}
 const presenceLabel = () => (unlocked?.presence ? 'Owner board' : failed ? 'Unavailable' : archive(snapshot));
 const environmentLabel = () => environment?.toUpperCase() || 'ENVIRONMENT UNKNOWN';
 const projectOf = (e) => e.project || e.what?.match(/\] ([a-z0-9-]+) · /i)?.[1];
@@ -189,13 +211,13 @@ function layout() {
             icon('crew') +
               '<b>' +
               roster.length +
-              ' registered</b><span>Availability unknown</span>' +
+              ' registered</b><span>' + runSummary() + '</span>' +
               icon('more'),
             'summary',
           ) + ownerButton()
         : '<div class="alert">' +
           icon('signal') +
-          'Runtime telemetry unavailable</div>' +
+          runSummary() + '</div>' +
           search('Search crew', states))
     : page === 'Missions'
       ? '<div class="bar">' +
@@ -228,7 +250,7 @@ function layout() {
   draw();
 }
 function agentRow(a, grid) {
-  const { state, event } = evidence(a.id);
+  const { state, event, run } = evidence(a.id);
   const work = unlocked && event && (event.summary || event.project);
   const label = event?.source === 'Board claim' ? 'Task claimed' : 'Last handoff';
   return btn(
@@ -239,9 +261,10 @@ function agentRow(a, grid) {
       '</strong><span class="state ' +
       state +
       '">' +
-      (work ? label + (state === 'Stale' ? ' · stale record' : '') : 'Activity unknown') +
+      (run ? h(run.label) : work ? label + (state === 'Stale' ? ' · stale record' : '') : 'Activity unknown') +
       '</span>' +
-      (work ? '<span class="work-note">' + h(work) + '</span>' : '') +
+      (run ? '<small>Self-report · ' + date(run.at) + '</small>' : '') +
+      (work ? '<span class="work-note">' + (run ? label + ' · ' : '') + h(work) + '</span>' : '') +
       (event
         ? '<small>' + h(event.source) + ' · ' + date(event.lastSeen) + '</small>'
         : grid ? '' : '<small>Connection unknown</small>') +
@@ -274,7 +297,7 @@ function roomView() {
       '><div class="metrics">' +
       ['Connected', ...states]
         .map(
-          (k) => '<span>' + k + '<b>' + (['Unknown', 'Stale'].includes(k) ? count(k) : '—') + '</b></span>',
+          (k) => '<span>' + k + '<b>' + ((['Unknown', 'Stale'].includes(k) || (k === 'Executing' && unlocked?.reports && !syncError)) ? count(k) : '—') + '</b></span>',
         )
         .join('') +
       '</div>' +
@@ -352,7 +375,8 @@ function showCalls(id) {
 }
 function inspect(id) {
   const a = find(id),
-    { state, event } = evidence(id);
+    { state, event, run } = evidence(id);
+  const result = panelReceipt(unlocked, id);
   const related = missions.filter((t) => addressedTo(t, id));
   const history = events.filter(
     (e) =>
@@ -365,8 +389,8 @@ function inspect(id) {
   modal(
     a.name,
     '<div class="hero"><div>' +
-      badge('Activity unknown') +
-      (event && state === 'Stale' ? badge('Stale evidence', true) : '') +
+      '<span data-inspecting="' + h(id) + '">' + badge(run?.label || 'Activity unknown') + '</span>' +
+      (!run && event && state === 'Stale' ? badge('Stale evidence', true) : '') +
       '<p>' +
       h(a.role) +
       '</p></div>' +
@@ -376,14 +400,17 @@ function inspect(id) {
       checkIns(id) +
       fields({
         Connection: 'Unknown',
-        Activity: 'Unknown',
+        Activity: run ? run.label + ' · self-report' : 'Unknown',
+        ...(run ? { 'Reported start': date(run.started), 'Last report': date(run.at) } : {}),
         'Latest board update': unlocked ? event?.summary || event?.project : null,
         'Board assignment': event?.assignment,
         'Last verified heartbeat': null,
         'Last recorded event': date(event?.lastSeen),
         'Pending approvals': null
       }) +
-      '<p>Live provider activity and heartbeat are unavailable.</p>' +
+      (run ? '<p>Reported by a board contributor. Agent identity is unverified. A run goes stale after 90 seconds without a signal.</p>' :
+        '<p>No current run report. Board updates alone cannot confirm activity.</p>') +
+      (result ? btn('result:' + result.path, 'Signed panel reply · ' + date(result.at), 'wide related') : '') +
       (event?.record ? link(repo + 'blob/main/handoffs/' + encodeURIComponent(event.record), 'Open recorded handoff') : '') +
       '<details><summary>Agent details and sources</summary>' +
       fields({
@@ -610,7 +637,8 @@ function control() {
       'Owner board': unlocked?.sources.board ? 'Available' : unlocked ? 'Unavailable' : 'Locked',
       'Ticket registry': unlocked?.sources.tickets ? 'Available' : unlocked ? 'Unavailable' : 'Locked',
       'Handoff archive': unlocked?.sources.handoffs ? 'Available' : unlocked ? 'Unavailable' : 'Locked',
-      'Agent runtime': 'No verified provider',
+      'Agent reports': runSummary(),
+      'Model panel': panelSummary(),
       'Approval inbox': 'Unavailable'
     }) +
     ownerButton() + '</section><div class="summary">' +
@@ -645,13 +673,18 @@ function records() {
       project: event.project, record: event.record,
     }))
     .sort((a, b) => b.at.localeCompare(a.at));
-  const distinct = new Map([...board, ...(unlocked?.events || []), ...handoffs]
+  const reports = Object.entries(unlocked?.reports || {})
+    .map(([who, r]) => ({ who, kind: 'Run report', at: r.at,
+      what: 'Self-report · ' + r.job + ' · ' + r.phase, runReport: true }))
+    .sort((a,b) => b.at.localeCompare(a.at));
+  const distinct = new Map([...reports, ...board, ...(unlocked?.events || []), ...handoffs]
     .map((event) => [eventKey(event), event]));
   events = [...distinct.values()];
 }
 function lock() {
   generation++;
   clearTimeout(expiry);
+  clearTimeout(reportTimer);
   unlocked = null;
   lastSync = undefined;
   seen.clear();
@@ -667,8 +700,15 @@ function applyRoom(data) {
       !data.sources || !accept(unlocked?.presence, data.presence)) {
     throw new Error('Invalid or older room snapshot');
   }
-  unlocked = { ...unlocked, ...data, received: new Date().toISOString() };
+  // Ignore a delayed revision that would revive an already finished run.
+  for (const [id, next] of Object.entries(data.reports || {})) {
+    const prev = unlocked?.reports?.[id];
+    if (prev && (next.at < prev.at || (prev.run === next.run &&
+        ['completed', 'failed', 'cancelled'].includes(prev.phase)))) data.reports[id] = prev;
+  }
+  unlocked = { ...unlocked, ...data, reports: data.reports ?? null, received: new Date().toISOString() };
   environment = data.environment;
+  updateReportClock();
   const partial = Object.values(data.sources).some((available) => !available);
   if (!partial) lastSync = unlocked.received;
   records();
@@ -717,7 +757,7 @@ function draft(id) {
       '</div>' +
       '<label>Project<input id="project" maxlength="40" value="general"></label><label>Message<textarea maxlength="2000" rows="5"></textarea></label>' +
       '<label><input type="checkbox" id="discussion"> Discussion mode — crew discusses back and forth (max 3 rounds x 3, then synthesis)</label>' +
-      '<p id="privacy"></p>' +
+      '<p id="privacy"></p><p>' + panelSummary() + '</p>' +
       btn('review', 'Review draft', 'wide bright') +
       '<p role="status" id="result"></p>',
   );
@@ -768,7 +808,7 @@ function review() {
     '</pre>' +
     btn('edit', 'Edit draft') +
     (all
-      ? '<p>Posts a crew-wide order to AI COMS.' + (discussion ? ' Discussion mode ON: panel discusses up to 3 rounds, then synthesis. You can stop it.' : '') + '</p><button class="wide bright" id="post">Verify & post to all</button>'
+      ? '<p>Posts a crew-wide order to AI COMS.' + ' ' + panelSummary() + (discussion && unlocked?.panelConfigured ? '. Up to three rounds and a summary.' : '') + '</p><button class="wide bright" id="post">Verify & post to all</button>'
       : '<p>Local draft only. Copying places this text on your device clipboard. No delivery.</p><button class="wide" id="copy-draft">Copy addressed draft</button>') +
     '<p role="status"></p>';
   const form = $('article');
@@ -807,7 +847,7 @@ function review() {
         stopBtn.onclick = () => { ctl.abort(); output.textContent = 'Stopping discussion… check AI COMS for what landed.'; };
         box.append(stopBtn);
       }
-      output.textContent = discussion ? 'Verifying… posting, discussion running (up to 3 rounds)…' : 'Verifying… posting, panel replying…';
+      output.textContent = 'Verifying and posting to AI COMS…';
       try {
         const result = await sendOrder({ kind: 'message', project, text, discussion, signal: ctl.signal });
         if (stopBtn) stopBtn.remove();
@@ -845,7 +885,8 @@ function review() {
           box.append(note);
         } else if (panel) {
           const note = document.createElement('p');
-          note.textContent = 'Panel reply unconfirmed. Check Crew results before sending again.';
+          note.textContent = panel.status === 'unavailable' ? 'Panel unavailable. No model reply received.' :
+            'Panel reply unconfirmed. Check Crew results before sending again.';
           box.append(note);
         }
       } catch {
@@ -960,11 +1001,12 @@ document.addEventListener('click', (e) => {
             Type: record.kind,
             Project: projectOf(record),
             Timestamp: eventTime(record),
-            Source: record.record ? 'AI COMS handoff archive' : 'Owner board',
+            Source: record.runReport ? 'Self-reported via private GitHub' : record.record ? 'AI COMS handoff archive' : 'Owner board',
             Delivery: null,
             ACK: null,
           }) +
-          (record.record
+          (record.runReport ? link(repo + 'commits/crew-runtime/runtime/runs.json', 'Run report history') :
+            record.record
             ? link(repo + 'blob/main/handoffs/' + encodeURIComponent(record.record), 'Open recorded handoff')
             : link(repo + 'blob/main/BOARD.md', 'AI COMS board')) +
           (projectOf(record)
@@ -1050,6 +1092,13 @@ function schedule() {
   pollTimer = setTimeout(() => refresh(), delay);
 }
 function updateRoom() {
+  updateReportClock();
+  const inspected = $('dialog[open] [data-inspecting]')?.dataset.inspecting;
+  if (inspected) {
+    const top = $('dialog').scrollTop;
+    inspect(inspected);
+    $('dialog').scrollTop = top;
+  }
   const values = Array.from($('#tools').querySelectorAll('input, select'), (el) => el.value);
   const active = document.activeElement;
   const action = active?.dataset.action;

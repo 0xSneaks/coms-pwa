@@ -221,7 +221,7 @@ test('room records require owner verification, exclude full ticket bodies and ca
   assert.equal(r.body.tickets[0].number,'173');
   assert.equal(r.body.tickets[0].target,'b');
   assert.ok(!JSON.stringify(r.body).includes('excluded'));
-  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET'],['HEAD','GET'],['room-index.md','GET']]);
+  assert.deepEqual(paths,[['TICKETS.md','GET'],['BOARD.md','GET'],['HEAD','GET'],['runs.json?ref=crew-runtime','GET'],['room-index.md','GET']]);
 });
 
 test('room refresh is read-only, short-lived, origin-bound and re-reads durable records', async () => {
@@ -260,4 +260,28 @@ test('room refresh is read-only, short-lived, origin-bound and re-reads durable 
   assert.equal((await status(authorized, { ...mock, now: NOW + 120001 })).status, 401);
   assert.equal((await status(authorized, mock, { ...env, COMS_REPO: 'other/repo' })).status, 401);
   assert.ok(calls.every((method) => method === 'GET'));
+});
+
+test('private feed requires verified room access and exposes only bounded metadata', async () => {
+  const {status, auth, deps, env} = setup();
+  const {token,options:o}=await options(status);
+  let reads=0;
+  const mock={...deps,fetchImpl:async(url,options)=>{
+    assert.equal(options.method,'GET');
+    if (!url.endsWith('/contents/runtime/runs.json?ref=crew-runtime')) return deps.fetchImpl(url,options);
+    reads++;
+    const at = new Date(NOW).toISOString();
+    return Response.json({content:b64(JSON.stringify({version:1,agents:{codex:{
+      phase:'start', job:'check', run:'1234567890abcdef', at, started:at, text:'never expose'
+    }}}))});
+  }};
+  const view = {action:'view',room:true,token};
+  assert.equal((await status(view,mock)).status,401);
+  assert.equal(reads,0);
+  const result = await status({...view,assertion:auth.assert(o.challenge)},mock,
+    {...env, EXPERIENTIAL_API_KEY:'private-test-configuration'});
+  assert.equal(reads,1);
+  assert.equal(result.body.reports.codex.job, 'check');
+  assert.equal(result.body.panelConfigured,true);
+  assert.doesNotMatch(JSON.stringify(result.body),/never expose|private-test-configuration/);
 });
