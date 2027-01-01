@@ -1,6 +1,6 @@
-import { recentResults, resultDetail } from './room-results.js';
+import { openChat, recentResults, resultDetail } from './room-results.js';
 import { fetchStatus, refreshRoom } from './status.js';
-import { sendOrder } from './send.js';
+import { MAX_SEND, sendOrder } from './send.js';
 import {
   reportedRun, reportTTL, panelReceipt,
   eventTime,
@@ -227,7 +227,7 @@ function layout() {
         search('Find mission', ['Open', 'Active', 'Blocked', 'Completed', 'Unknown'])
       : page === 'Coms'
         ? '<div class="bar">' +
-          btn('draft', icon('edit') + 'Draft message', 'bright') +
+          btn('chat', 'Crew chat', 'bright') + btn('draft', icon('edit') + 'Draft message', 'bright') +
           ownerButton() +
           '</div>' +
           search('Search threads', [...new Set(events.map((e) => e.kind))]) +
@@ -396,7 +396,8 @@ function inspect(id) {
       '</p></div>' +
       bot(id) +
       '</div>' +
-      btn('draft:' + id, icon('edit') + 'Draft for ' + h(a.name), 'wide bright') +
+      (unlocked ? btn('mention:' + id, 'Mention in crew chat · visible to all', 'wide bright') : '') +
+      btn('draft:' + id, icon('edit') + 'Local draft only · ' + h(a.name), 'wide bright') +
       checkIns(id) +
       fields({
         Connection: 'Unknown',
@@ -737,6 +738,18 @@ async function unlock() {
     else schedule();
   }
 }
+function crewChat(project = 'general', focus, mention = '') {
+  if (!unlocked) return;
+  openChat(project, focus, {
+        modal, h, date, send: sendOrder, receipt, refresh,
+        configured: unlocked.panelConfigured, limit: MAX_SEND,
+        mention,
+        snapshot: () => ({
+          agents: roster.map(a => ({ ...a, state:evidence(a.id).state })),
+          events, messages:unlocked?.messages, error:syncError, observed:unlocked?.observed, results:unlocked?.results || [],
+        }),
+      })(unlocked.results, true);
+}
 function draft(id) {
   modal(
     'Draft message',
@@ -755,7 +768,7 @@ function draft(id) {
         )
         .join('') +
       '</div>' +
-      '<label>Project<input id="project" maxlength="40" value="general"></label><label>Message<textarea maxlength="2000" rows="5"></textarea></label>' +
+      '<label>Project<input id="project" maxlength="40" value="general"></label><label>Message<textarea rows="5"></textarea></label>' +
       '<label><input type="checkbox" id="discussion"> Discussion mode — crew discusses back and forth (max 3 rounds x 3, then synthesis)</label>' +
       '<p id="privacy"></p><p>' + panelSummary() + '</p>' +
       btn('review', 'Review draft', 'wide bright') +
@@ -771,7 +784,7 @@ function draft(id) {
       i.name = 'who';
     });
     $('#privacy').textContent = select.selectedIndex
-      ? 'Local draft only. Restricted delivery unavailable.'
+      ? 'No direct messages. This stays on your device unless you explicitly share it with everyone.'
       : 'Visible to the entire AI COMS board. Passkey required.';
   };
   select.onchange();
@@ -790,6 +803,10 @@ function review() {
     /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(text)
   ) {
     $('#result').textContent = 'Choose recipients, a lowercase project slug and plain text.';
+    return;
+  }
+  if (text.length > MAX_SEND && type === 'Entire crew') {
+    $('#result').textContent = 'Message exceeds 2,000 characters. Shorten it before posting.';
     return;
   }
   const all = type === 'Entire crew';
@@ -819,6 +836,19 @@ function review() {
     box.replaceWith(...body.childNodes);
     $('textarea').focus();
   };
+  if (!all && unlocked) {
+    const share = document.createElement('button');
+    share.textContent = 'Review in crew chat · visible to everyone';
+    share.className = 'wide';
+    share.onclick = () => {
+      crewChat(project);
+      const area = $('#chat textarea');
+      if (!area) return;
+      area.value = (ids.length ? ids.map(id => '@' + id).join(' ') : audience) + ' · ' + project + '\n' + text;
+      area.oninput();
+    };
+    box.append(share);
+  }
   if (!all)
     $('#copy-draft').onclick = async () => {
       const payload = 'To: ' + audience + ' · Project: ' + project + '\n' + text;
@@ -964,9 +994,13 @@ document.addEventListener('click', (e) => {
     case 'audit':
       auditTickets();
       break;
+    case 'mention':
+    case 'chat':
     case 'result': {
       const result = unlocked?.results?.find(r => !r.unavailable && r.path === id);
-      if (result) modal('Crew result', resultDetail(result, { h, date }));
+      if (!unlocked || (k === 'result' && !result)) break;
+      if (result?.kind === 'audit') modal('Crew result', resultDetail(result, { h, date }));
+      else crewChat(result?.project, result?.path, k === 'mention' && find(id) ? id : '');
       break;
     }
     case 'draft':
@@ -1092,6 +1126,7 @@ function schedule() {
   pollTimer = setTimeout(() => refresh(), delay);
 }
 function updateRoom() {
+  $('#chat')?.syncResults(unlocked?.results);
   updateReportClock();
   const inspected = $('dialog[open] [data-inspecting]')?.dataset.inspecting;
   if (inspected) {

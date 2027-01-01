@@ -59,7 +59,7 @@ const server = http.createServer(async (req, res) => {
       panelFetch: async () => Response.json({ choices: [{ message: { content: 'Local panel answer [CONSENSUS]' } }] }),
       limit: () => true, limitChallenge: () => true, limitSend: () => true
     });
-    res.writeHead(out.status, Object.fromEntries(out.headers)); res.end(Buffer.from(await out.arrayBuffer()));
+    res.writeHead(out.status, Object.fromEntries(out.headers)); for await (const chunk of out.body) res.write(chunk); res.end();
     return;
   }
   const path = url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname.slice(1));
@@ -213,6 +213,20 @@ try {
   await page.click('dialog .close');
   await page.click('[data-action^="result:orders/"]');
   check('authenticated discussion reopens in Room', (await page.innerText('dialog')).includes('Local panel answer'));
+  await page.click('dialog .close');
+  await page.click('[data-action=chat]');
+  await page.click('button:text-is("Agents")');
+  await page.click('[data-mention=astra]');
+  check('mention stays in group', (await page.inputValue('#chat textarea')).startsWith('@astra'));
+  await page.fill('#chat textarea','Crew follow-up 🔑');
+  const synced = roomRead();
+  await page.click('#compose button');
+  await synced;
+  await page.waitForFunction(()=>document.querySelector('#turns').innerText.includes('Crew follow-up'));
+  check('chat order appears once', (await page.locator('#turns .mine').count()) === 2);
+  check('chat mobile bounds',await page.evaluate(()=>{let r=document.querySelector('#compose button').getBoundingClientRect();return r.right<=innerWidth && r.bottom<=innerHeight}));
+  await page.click('button:text-is("Feed")');
+  check('feed visible',await page.locator('#activity').isVisible());
   await page.click('dialog .close');
   delete env.EXPERIENTIAL_API_KEY;
   const et = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York',

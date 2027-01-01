@@ -10,11 +10,28 @@ const toB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replac
 
 export const MAX_SEND = 2000;
 
-async function post(path, body, signal) {
+async function post(path, body, signal, onEvent) {
   let res;
   try {
-    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin', signal });
+    res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(onEvent ? { Accept:'application/x-ndjson' } : {}) }, body: JSON.stringify(body), credentials: 'same-origin', signal });
   } catch { throw new Error('Connection interrupted. Check the board before retrying.'); }
+  if (onEvent && res.ok && res.headers.get('content-type')?.startsWith('application/x-ndjson')) {
+    const reader = res.body.getReader(), decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) throw Error('Incomplete chat response');
+      buffer += decoder.decode(value, { stream:true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.error) throw Error(event.error);
+        if (event.result) return event.result;
+        onEvent(event);
+      }
+    }
+  }
   let data = {};
   try { data = await res.json(); } catch { /* keep {} */ }
   if (!res.ok) throw new Error(data.error || `Server said ${res.status}.`);
@@ -26,7 +43,7 @@ export function passkeySupported() {
 }
 
 // -> { orderUrl, commitUrl, boardUpdated, orderPath }
-export async function sendOrder({ kind, text, project, discussion = false, signal }) {
+export async function sendOrder({ kind, text, project, discussion = false, signal, onEvent }) {
   if (!passkeySupported()) throw new Error('This browser has no passkey support. Use Copy instead.');
   if (text.length > MAX_SEND) throw new Error(`Send takes up to ${MAX_SEND.toLocaleString()} characters. Copy works for longer text.`);
   // The exact order goes with the challenge request: the server binds it to
@@ -52,7 +69,7 @@ export async function sendOrder({ kind, text, project, discussion = false, signa
     }
   };
   const body = { action: 'send', token, assertion, kind, text, project, discussion };
-  let result = await post('/api/order', body, signal);
+  let result = await post('/api/order', body, signal, onEvent);
   // Saved but not on the board yet: re-send the SAME approval (same token =
   // same order file), which only adds the missing board line. Never a new order.
   const needsRepair = () => !result.boardUpdated || result.roomIndexed === false ||
