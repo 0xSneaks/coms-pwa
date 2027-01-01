@@ -3,7 +3,7 @@
   "name": "AI COMS — Sneaks's Crew",
   "short_name": "AI COMS",
   "description": "Your whole crew behind the glass. Your command console in front.",
-  "start_url": "./",
+  "start_url": "./#Chat",
   "scope": "./",
   "display": "standalone",
   "background_color": "#101115",

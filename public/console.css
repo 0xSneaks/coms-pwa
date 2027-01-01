@@ -812,3 +812,44 @@ article:has(#chat) h2 { margin: 6px 0 14px; font-size: 1.15rem; }
 #chat > [hidden] { display:none; }
 #chat-info { font-size:.77rem; line-height:1.25; }
 #compose [role=status] { max-height: 3.6em; overflow-y:auto; }
+
+/* Keep the transcript independently scrollable on small screens. */
+body:has(dialog[open] #chat) { overflow: hidden; }
+dialog:has(#chat) {
+  position: fixed;
+  inset: var(--chat-top, 0px) 0 auto;
+  margin: 0 auto;
+  width: min(100%, 680px);
+  height: var(--chat-height, 100dvh);
+  max-height: none;
+  max-width: none;
+  padding: max(10px,env(safe-area-inset-top)) 14px max(8px,env(safe-area-inset-bottom));
+  background: #11131a;
+  border: 0;
+  border-radius: 0;
+}
+article:has(#chat) { display:grid; grid-template-rows: 48px minmax(0,1fr); height:100%; }
+dialog:has(#chat) .close { position:absolute; right:14px; top:max(8px,env(safe-area-inset-top)); }
+article:has(#chat) h2 { padding-right: 44px; margin: 8px 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#chat { height:100%; min-height:0; }
+#turns, #activity { min-height:0; overflow-anchor:none; }
+.chat-sync { display:flex; align-items:center; justify-content:space-between; color:var(--soft); font-size:.76rem; }
+.chat-sync button { background:transparent; color:var(--green); border:none; box-shadow:none; padding:3px 6px; min-height:32px; }
+.chat-sync .sync-error { color:#ffc173; }
+#compose textarea { display:block; resize:none; min-height:46px; }
+#compose label { font-size:.81rem; }
+#compose .spread { gap: 3px; }
+#compose small { font-size:.75rem; }
+#compose button { padding:6px; }
+#compose [role=status] { display:block; color:var(--soft); }
+@media (max-width:360px) {
+  #compose button { font-size:.76rem; }
+  #compose .spread small { font-size:.67rem; }
+}
+#compose label { display:flex; align-items:center; gap:5px; margin:0; min-height:44px; }
+#compose input[type=checkbox] { width:19px; height:19px; min-height:0; margin:0; padding:0; accent-color:var(--green); }
+#turns .bubble button { padding:2px 8px; min-height:32px; font-size:.8rem; color:var(--soft); }
+#chat .chat-sync .jump { font-weight:700; padding-inline:10px; background:#244139; }
+#chat .chat-sync .jump[hidden] { display:none; }
+#chat .chat-sync:has(.jump:not([hidden])) span { display:none; }
+#turns .bubble p { font-size:1rem; line-height:1.45; }

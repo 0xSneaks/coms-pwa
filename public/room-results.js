@@ -38,9 +38,9 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
   modal('Crew chat · ' + (project === 'general' ? 'General' : project),
     '<div id="chat"><div><div class="chat-tabs">' +
     ['Chat','Feed','Agents','Results'].map((s,i) => '<button aria-pressed="' + !i + '">' + s + '</button>').join('') +
-    '</div><small id="chat-info">Entire board · ' +
-    (configured ? 'Terra, DeepSeek and Grok can reply automatically. Others join separately.' : 'Panel unavailable. Board posts only.') +
-    ' Quote to include context.</small></div>' +
+    '</div><small id="chat-info">Visible to all · ' +
+    (configured ? 'Auto replies from Terra, DeepSeek and Grok.' : 'Panel unavailable. Board posts only.') +
+    '</small><div class="chat-sync"><span></span><button class="jump" type="button" hidden>New messages ↓</button><button type="button">Refresh</button></div></div>' +
     '<div id="turns" role="log" aria-label="Recent messages"></div>' +
     '<div id="activity" hidden></div><div id="compose"><textarea rows="2" aria-label="Message entire crew" placeholder="Message the crew…"></textarea>' +
     '<div class="spread"><label><input type="checkbox"> 3 rounds</label><small></small>' +
@@ -58,8 +58,21 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
     if (/\bdiscussion mode\b/i.test(text)) rounds.checked = true;
     rounds.disabled = busy || /\bdiscussion mode\b/i.test(text);
   }
-  const activity = root.querySelector('#activity'), info = root.querySelector('#chat-info');
-  const hint = info.textContent;
+  const activity = root.querySelector('#activity');
+  const sync = root.querySelector('.chat-sync span');
+  const jump = root.querySelector('.jump');
+  jump.onclick = () => {
+    select('Chat');
+    log.scrollTop = log.scrollHeight;
+    jump.hidden = true;
+  };
+  log.onscroll = () => {
+    if (!log.hidden && log.scrollHeight - log.scrollTop - log.clientHeight < 48) jump.hidden = true;
+  };
+  root.querySelector('.chat-sync button:last-child').onclick = () => {
+    sync.textContent = 'Checking for messages…';
+    refresh({ manual:true });
+  };
   const tabs = [...root.querySelectorAll('.chat-tabs button')];
   let view = 'Chat';
   function select(name) {
@@ -73,7 +86,8 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
   tabs.forEach(b => b.onclick = () => select(b.textContent));
   function renderActivity() {
     const data = snapshot();
-    info.textContent = view === 'Chat' ? hint : (data.error || 'Last sync · ' + date(data.observed)) + ' · 30s refresh';
+    sync.textContent = data.error || 'Synced ' + new Date(data.observed).toLocaleTimeString() + ' · 10s refresh';
+    sync.classList.toggle('sync-error', Boolean(data.error));
     if (view === 'Chat') return;
     const rows = view === 'Feed' ? data.events : view === 'Agents' ? data.agents : data.results;
     activity.innerHTML = rows.map(row => {
@@ -99,7 +113,7 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
   function update(results, initial = false) {
     if (!root.isConnected) return;
     renderActivity();
-    const bottom = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+    const bottom = !log.hidden && log.scrollHeight - log.scrollTop - log.clientHeight < 48;
     let changed = false;
     for (const r of [...(results || []), ...boardChats(snapshot().messages, project)]) {
       if (r.unavailable || r.kind === 'audit' || r.project !== project) continue;
@@ -137,21 +151,25 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
       sorted[i]?.path === focus);
     if (target) log.scrollTop = target.offsetTop - log.offsetTop;
     else if (bottom || initial) log.scrollTop = log.scrollHeight;
+    else jump.hidden = false;
   }
   button.onclick = async () => {
     if (busy || button.disabled) return;
     const text = area.value.trim();
     select('Chat');
+    area.blur();
     busy = area.readOnly = true;
     count();
-    status.textContent = 'Verifying and posting to the board…';
+    status.textContent = 'Waiting for Face ID…';
+    let savedOrder = false;
     try {
       const turn = { project, topic:text, at:new Date().toISOString(), replies:[] };
       function onEvent({ saved, reply }) {
         if (!root.isConnected) return;
         if (saved) {
           turn.order = saved.orderPath;
-          status.textContent = receipt(saved) + ' · Waiting for replies…';
+          savedOrder = true;
+          status.textContent = saved.boardUpdated ? 'Sent · Waiting for replies…' : 'Saved · Board update unconfirmed';
           area.value = '';
           count();
         }
@@ -160,11 +178,12 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
           status.textContent = 'Receiving replies · ' + turn.replies.length;
         }
         update([turn]);
+        if (saved) log.scrollTop = log.scrollHeight;
       }
       const result = await send({ kind:'message', project, text, discussion:rounds.checked, onEvent });
       if (!root.isConnected) return;
       const panel = result.panel;
-      status.textContent = receipt(result);
+      status.textContent = result.boardUpdated ? 'Posted to crew' : receipt(result);
       if (!result.orderPath) return;
       area.value = '';
       rounds.checked = false;
@@ -175,7 +194,8 @@ export function openChat(project, focus, { modal, h, date, send, receipt, refres
       else if (!panel.persisted || !panel.roomIndexed) status.textContent += ' Chat history unconfirmed.';
       refresh({ manual:true });
     } catch {
-      status.textContent = 'Send unconfirmed. Check the board before retrying.';
+      status.textContent = savedOrder ? 'Saved · Reply stream interrupted. Refresh before retrying.' :
+        'Send unconfirmed. Check the board before retrying.';
     } finally {
       busy = area.readOnly = false;
       count();
