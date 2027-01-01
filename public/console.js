@@ -911,7 +911,7 @@ function review() {
             box.append(div);
           }
           const note = document.createElement('p');
-          note.textContent = 'ChatGPT/Claude/Codex/Astra are poke-only — they reply on the board, not live here.';
+          note.textContent = 'ChatGPT/Codex/Astra are poke-only — they reply on the board, not live here. Claude replies live here as Opus via API.';
           box.append(note);
         } else if (panel) {
           const note = document.createElement('p');

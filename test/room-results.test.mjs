@@ -112,7 +112,7 @@ for (const discussion of [false,true]) test('signed panel recovery, discussion='
   const result = (await x.unlock()).results[0];
   assert.equal(result.topic,message.text);
   assert.equal(result.order,sent.orderPath);
-  assert.deepEqual(result.replies.map(r=>r.label),['Terra','DeepSeek','Grok']);
+  assert.deepEqual(result.replies.map(r=>r.label),['Terra','DeepSeek','Grok','Kimi','Opus','Luna']);
   assert.equal(!!result.synthesis,discussion);
   assert.doesNotMatch(resultDetail(result,ui),/<img>|<script>/);
   assert.equal(x.calls(),before);
@@ -194,7 +194,7 @@ test('final conflict cannot publish an unverified pointer or repeat panel work',
   assert.equal(panel.status, 'unconfirmed');
   assert.equal(panel.panelBoardUpdated, false);
   assert.equal((await (await x.order(body)).json()).panel.status, 'unavailable');
-  assert.equal(x.calls(), 3);
+  assert.equal(x.calls(), 6);
   assert.deepEqual((await x.unlock()).results, []);
 });
 
@@ -211,12 +211,12 @@ test('lost links repair from a signed receipt even when model calls are rate lim
   x.deps.limitPanel = () => false;
   const repaired = (await (await x.order(body)).json()).panel;
   assert.ok(repaired.already && repaired.roomIndexed && repaired.panelBoardUpdated);
-  assert.equal(x.calls(), 3);
+  assert.equal(x.calls(), 6);
   x.gh.files.get('BOARD.md').text = board;
   assert.deepEqual((await x.unlock()).results[0].replies, panel.replies);
   x.gh.files.get(panel.panelPath).text += 'invalid';
   assert.equal((await (await x.order(body)).json()).panel.status, 'unavailable');
-  assert.equal(x.calls(), 3);
+  assert.equal(x.calls(), 6);
 });
 
 test('concurrent assignments retain both results after board compaction', async () => {
@@ -252,7 +252,7 @@ test('lost receipt acknowledgement recovers exact content without repeated model
   const { panel } = await (await x.order(body)).json();
   assert.ok(panel.persisted && panel.roomIndexed);
   assert.equal(lost, 1);
-  assert.equal(x.calls(), 3);
+  assert.equal(x.calls(), 6);
   assert.deepEqual((await x.unlock()).results[0].replies, panel.replies);
 });
 
