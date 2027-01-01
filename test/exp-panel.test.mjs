@@ -1,7 +1,7 @@
 // #176 EXP live panel: mocked EXP + GitHub, no live calls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { askPanel, buildPanelFile, panelKey, panelPath, writePanel } from '../lib/exp-panel.mjs';
+import { askPanel, buildPanelFile, panelKey, panelPath, writePanel, OPENAI_MODELS } from '../lib/exp-panel.mjs';
 import { handleOrder } from '../lib/handlers.mjs';
 import { fakeGitHub, makeAuthenticator } from './webauthn-helper.mjs';
 
@@ -135,7 +135,7 @@ test('discussion: hard cap 3 rounds x 11 + synthesis, prior rounds visible', asy
   const r = await runDiscussion({ fetchImpl: f, key: 'k', text: 'rain?', project: 'general', now: NOW, rounds: 99 });
   assert.equal(r.status, 'ok');
   assert.equal(r.rounds, 3);
-  assert.equal(r.replies.length, DISCUSSION_MAX_MESSAGES);
+  assert.equal(r.replies.length, 33); // 3 rounds x 11 seats; the 36 ceiling only fills with the OpenAI seat
   assert.equal(r.stopped, 'cap');
   assert.ok(r.synthesis?.content);
   assert.equal(f.calls.length, 34); // 33 + synthesis, never more
@@ -195,4 +195,13 @@ test('handler: discussion post persists state; replay spends zero EXP', async ()
   assert.equal(replay.status, 200);
   assert.equal(replay.body.panel.already, true);
   assert.equal(f.calls.length, callsAfterFirst); // zero new EXP spend
+});
+
+test('panel: OpenAI seat joins when passed as extraModels', async () => {
+  const f = expFetch();
+  const r = await askPanel({ fetchImpl: f, key: 'test-exp-key', text: 'hi', project: 'p', now: 0, extraModels: OPENAI_MODELS });
+  assert.equal(r.status, 'ok');
+  assert.equal(r.replies.length, 12);
+  assert.equal(r.replies.at(-1).label, 'ChatGPT');
+  assert.equal(r.replies.at(-1).model, 'gpt-5.5');
 });
