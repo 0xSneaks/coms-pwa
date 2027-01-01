@@ -44,8 +44,13 @@ for (const discussion of [false,true]) test('verified stream before completion, 
   assert.ok((await next()).reply);
   assert.ok((await next()).reply);
   assert.ok((await next()).reply);
+  assert.ok((await next()).reply);
+  assert.ok((await next()).reply);
+  assert.ok((await next()).reply);
+  assert.ok((await next()).reply);
+  assert.ok((await next()).reply);
   const {result}=await next();
   assert.equal(result.panel.persisted,true);
-  assert.equal(result.panel.replies.length,6);
+  assert.equal(result.panel.replies.length,11);
   assert.equal((await reader.read()).done,true);
 });
