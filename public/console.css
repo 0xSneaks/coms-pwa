@@ -792,3 +792,23 @@ article .badge {
 }
 .state.Executing { color: #a9f6d4; }
 .state.Executing:before { background: #67e4b0; }
+
+dialog:has(#chat) { width: min(97%, 680px); max-height: 96dvh; padding: 14px; }
+article:has(#chat) h2 { margin: 6px 0 14px; font-size: 1.15rem; }
+#chat { clear: both; display: grid; grid-template-rows: auto minmax(0,1fr) auto; height: 76dvh; gap: 8px; }
+#turns { overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
+.bubble { width: fit-content; max-width: 94%; background: #30313b; border-radius: 16px 16px 16px 4px; padding: 12px; margin: 10px 0; overflow-wrap: anywhere; }
+.bubble.mine { margin-left: auto; background: #17483e; border-radius: 16px 16px 4px; }
+.bubble strong { color: #90edc3; }
+.bubble p { white-space: pre-wrap; color: inherit; margin: 6px 0; }
+#compose textarea { font-size: 16px; min-height: 54px; max-height: 18dvh; }
+#compose .spread { flex-wrap: wrap; gap: 4px; }
+#compose button { font-size: .85rem; padding: 8px; }
+#compose small { overflow-wrap: anywhere; }
+.chat-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-bottom: 6px; }
+.chat-tabs button { font-size: .86rem; padding: 4px; min-width: 0; }
+.chat-tabs [aria-pressed=true] { background: #8df5c3; color: #0b201c; }
+#activity { overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }
+#chat > [hidden] { display:none; }
+#chat-info { font-size:.77rem; line-height:1.25; }
+#compose [role=status] { max-height: 3.6em; overflow-y:auto; }
