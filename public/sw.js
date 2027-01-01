@@ -1,4 +1,4 @@
-const CACHE = 'sneaks-coms-shell-v34-crew-chat';
+const CACHE = 'sneaks-coms-shell-v35-chat-first';
 const SHELL = [
   './classic.html',
   './console.js',

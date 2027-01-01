@@ -72,7 +72,7 @@ let syncing = false,
   environment,
   alphabetical = false,
   statsOpen = false;
-let page = ['Missions', 'Coms'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'Room',
+let page = ['Missions', 'Room'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'Coms',
   mode = 'Crew',
   events = [],
   missions = [],
@@ -135,17 +135,17 @@ function privatePanel() {
     bot(mission ? 'codex' : 'muse') +
     icon('lock') +
     '</div><h2>' +
-    (mission ? 'Mission records' : 'Crew conversations') +
+    (mission ? 'Mission records' : 'General') +
     '</h2><p>' +
     (mission
       ? 'Unlock AI COMS to review tickets, blockers and linked evidence.'
-      : 'Unlock AI COMS to read team messages and project threads.') +
+      : 'Open the group conversation to read replies and message the crew.') +
     '</p>' +
-    btn('unlock', icon('lock') + 'Unlock with passkey', 'wide bright') +
+    btn('unlock', icon('lock') + (mission ? 'Unlock with passkey' : 'Unlock crew chat'), 'wide bright') +
     '<small>Locks when hidden or after two minutes.</small></section>' +
     (mission
       ? btn('tickets', 'Open ticket registry', 'wide')
-      : btn('draft', icon('edit') + 'Draft message', 'wide'))
+      : btn('draft', icon('edit') + 'Prepare a draft', 'wide'))
   );
 }
 const search = (placeholder, options = []) =>
@@ -174,12 +174,14 @@ function modal(title, body) {
   $('dialog').scrollTop = 0;
 }
 $('dialog').onclose = () => {
+  if ($('dialog').open) return;
   $('article').replaceChildren();
+  schedule();
 };
 function layout() {
   $('nav').innerHTML = Object.keys(paths)
     .slice(0, 5)
-    .map((k) => btn(k, icon(k) + k, '', page === k ? 'aria-current="page"' : ''))
+    .map((k) => btn(k, icon(k) + (k === 'Coms' ? 'Chat' : k), '', page === k ? 'aria-current="page"' : ''))
     .join('');
   const room = page === 'Room',
     crew = mode === 'Crew';
@@ -187,7 +189,7 @@ function layout() {
     Room: [crew ? 'Crew Room' : 'Command'],
     Missions: ['Mission Table'],
     Approvals: ['Approval Center', 'Review requests and owner decisions.', 'muse'],
-    Coms: ['AI COMS', 'Crew messages, updates and coordination.', 'astra'],
+    Coms: ['Crew chat', 'General · Messages, replies and results', 'astra'],
     Control: ['Live Control', 'Secure connection for assisted computer work.', 'codex'],
   }[page];
   $('header').innerHTML =
@@ -227,7 +229,7 @@ function layout() {
         search('Find mission', ['Open', 'Active', 'Blocked', 'Completed', 'Unknown'])
       : page === 'Coms'
         ? '<div class="bar">' +
-          btn('chat', 'Crew chat', 'bright') + btn('draft', icon('edit') + 'Draft message', 'bright') +
+          btn('chat', 'Open chat', 'bright') + btn('draft', icon('edit') + 'Draft', 'quiet') +
           ownerButton() +
           '</div>' +
           search('Search threads', [...new Set(events.map((e) => e.kind))]) +
@@ -729,6 +731,7 @@ async function unlock() {
     failures = 0;
     expiry = setTimeout(lock, Math.min(ttl, remaining));
     layout();
+    if (page === 'Coms') crewChat();
   } catch {
     if (attempt === generation) syncError = 'Board locked. Check the passkey and service';
   } finally {
@@ -749,6 +752,7 @@ function crewChat(project = 'general', focus, mention = '') {
           events, messages:unlocked?.messages, error:syncError, observed:unlocked?.observed, results:unlocked?.results || [],
         }),
       })(unlocked.results, true);
+  schedule();
 }
 function draft(id) {
   modal(
@@ -958,6 +962,7 @@ function navigate(target) {
   layout();
   window.scrollTo(0, 0);
   $('h1').focus({ preventScroll: true });
+  if (page === 'Coms' && unlocked) crewChat();
 }
 document.addEventListener('click', (e) => {
   const action = e.target.closest('[data-action]')?.dataset.action;
@@ -1122,7 +1127,7 @@ function showSync() {
 function schedule() {
   clearTimeout(pollTimer);
   if (document.hidden) return;
-  const delay = 30000 * 2 ** Math.min(failures, 3);
+  const delay = $('#chat') && !failures ? 10000 : 30000 * 2 ** Math.min(failures, 3);
   pollTimer = setTimeout(() => refresh(), delay);
 }
 function updateRoom() {
@@ -1255,5 +1260,21 @@ document.addEventListener('touchend', (event) => {
   pullStart = null;
 }, touchOptions);
 document.addEventListener('touchcancel', () => { pullStart = null; }, touchOptions);
+// Keep an installed iPhone app's composer above the on-screen keyboard.
+function fitChat() {
+  const viewport = window.visualViewport;
+  if (!viewport) return;
+  const log = $('#turns');
+  const pinned = log && !log.hidden && log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  document.documentElement.style.setProperty('--chat-height', viewport.height + 'px');
+  document.documentElement.style.setProperty('--chat-top', viewport.offsetTop + 'px');
+  if (pinned) log.scrollTop = log.scrollHeight;
+}
+fitChat();
+window.visualViewport?.addEventListener('resize', fitChat);
+window.visualViewport?.addEventListener('scroll', fitChat);
+window.addEventListener('hashchange', () => {
+  if (!$('dialog').open && /^#(Chat|Coms)$/i.test(location.hash)) navigate('Coms');
+});
 refresh();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

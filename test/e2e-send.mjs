@@ -104,6 +104,18 @@ try {
 
   await page.clock.install();
   await page.goto(env.ORIGIN);
+  await page.click('[data-action=unlock]');
+  await page.waitForSelector('#chat textarea');
+  check('first launch opens chat immediately after passkey', await page.locator('#chat').isVisible());
+  await page.fill('#chat textarea', 'unsent iPhone draft');
+  const boardBefore = gh.files.get('BOARD.md').text;
+  gh.files.get('BOARD.md').text = boardBefore.replace('---','- [muse → all] general · CHAT abcdef012345 2026-12-31T21:21:21Z · test inbound reply\n---');
+  await page.clock.fastForward(10001);
+  await page.waitForFunction(()=>document.querySelector('#turns').innerText.includes('test inbound reply'));
+  check('incoming board reply preserves draft',await page.inputValue('#chat textarea')==='unsent iPhone draft');
+  gh.files.get('BOARD.md').text = boardBefore;
+  await page.click('dialog .close');
+  await page.click('[data-action=lock]');
   await page.click('[data-action=Missions]');
   gh.files.set('TICKETS.md',{text:'## #007 · OPEN · blocker · [a → codex] owner-test · Private test record',sha:'fixture'});
   gh.files.get('BOARD.md').text=gh.files.get('BOARD.md').text.replace('---','- [sneaks → all] general · ROLL CALL · OPEN · 2026-10-25 → [order](orders/2026-10-25_0100_abcdef012345.md) · codex ✓ check 01:15 ET\n---');
@@ -119,6 +131,8 @@ try {
   check('inspector opens private ticket', (await page.innerText('dialog')).includes('Private test record'));
   await page.click('dialog .close');
   await page.click('nav [data-action=Coms]');
+  await page.waitForSelector('#chat');
+  await page.click('dialog .close');
   await page.selectOption('#project-filter','owner-test');
   check('unlocked project thread shows private handoff', (await page.innerText('#list')).includes('private signal'));
   await page.locator('.message').first().click();
@@ -178,6 +192,8 @@ try {
   await update();
   check('late heartbeat cannot revive a finished run', (await codex.innerText()).includes('Last test completed'));
   await page.click('nav [data-action=Coms]');
+  await page.waitForSelector('#chat');
+  await page.click('dialog .close');
   check('private activity is visible in Coms', (await page.innerText('#list')).includes('Self-report · test · completed'));
   await page.click('nav [data-action=Room]');
   runReport=null;
@@ -194,6 +210,8 @@ try {
   await page.click('dialog .close');
   env.EXPERIENTIAL_API_KEY = 'local-fixture-only';
   await page.click('nav [data-action=Coms]');
+  await page.waitForSelector('#chat');
+  await page.click('dialog .close');
   await page.click('[data-action=draft]');
   await page.fill('textarea', 'Discussion mode: local test');
   await page.click('[data-action=review]');
@@ -284,6 +302,8 @@ try {
   await page.locator('[data-action=unlock]').click();
   await page.waitForSelector('[data-action=lock]');
   await page.click('nav [data-action=Coms]');
+  await page.waitForSelector('#chat');
+  await page.click('dialog .close');
   await page.click('[data-action=lock]');
   check('lock clears feed, filters and tickets', !/private signal|Private test record|owner-test/.test(await page.content()));
   check('lock clears Crew results', !/Local panel answer|Discussion mode: local test|status mismatches/.test(await page.content()));
@@ -307,7 +327,7 @@ try {
     for (const file of ['BOARD.md', 'TICKETS.md']) {
       gh.files.set(file, { text: await readFile(join(checkout, file), 'utf8'), sha: 'local-checkout' });
     }
-    await page.goto(env.ORIGIN);
+    await page.goto(env.ORIGIN + '/#Room');
     await page.locator('[data-action=unlock]').click();
     await page.waitForSelector('[data-action=lock]');
     await page.click('[data-action="inspect:astra"]');

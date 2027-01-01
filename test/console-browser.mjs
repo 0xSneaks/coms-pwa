@@ -45,6 +45,9 @@ try {
       if (width === 393) await p.screenshot({ path: out + '/' + name + '.png' });
     };
     await p.goto(url);
+    await p.waitForSelector('.vault');
+    assert.match(await p.innerText('#list'), /Unlock crew chat/);
+    await tap('Room');
     await p.waitForSelector('.seat');
     assert.equal(await p.locator('.seat').count(), 24);
     await screenshot('Room');
@@ -103,6 +106,7 @@ try {
     crew.agents[0].name = 'Long'.repeat(35);
     await p.route('**/crew.json', (r) => r.fulfill({ json: crew }));
     await p.reload();
+    await tap("Room");
     await p.waitForSelector('.seat');
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await p.route('**/api/presence', (r) =>
@@ -130,7 +134,7 @@ try {
     const old = await caches.open('sneaks-coms-shell-v25-crew-room');
     await old.put('./feed.json', new Response('private test fixture'));
   });
-  await app.goto(url);
+  await app.goto(url + '/#Room');
   await app.waitForSelector('.seat');
   assert.ok(await app.evaluate(() => document.getAnimations().length > 0));
   await app.keyboard.press('Tab');
