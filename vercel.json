@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "git": { "deploymentEnabled": { "codex-176-room-results": false } },
+  "git": { "deploymentEnabled": { "codex-176-room-results": false, "codex-claude-wake": false } },
   "outputDirectory": "public",
   "functions": {
     "api/order.js": {
