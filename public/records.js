@@ -103,7 +103,7 @@ export function reportedRun(room, id, failed, now = Date.now()) {
 }
 
 export function panelReceipt(room, id) {
-  const model = { 'gpt-terra':'gpt-6.1-terra', deepseek:'deepseek-v3.2', grok:'grok-4.5', kimi:'kimi-k3.1-pro', claude:'claude-opus-4.6', 'gpt-luna':'gpt-6-luna', gemini:'gemini-pro-latest', minimax:'minimax-m3.1-flash', ling:'ling-3.1-flash', seed:'seed-2-1-turbo', ember:'muse-ember-1.1', 'muse-ember':'muse-ember-1.1' }[id];
+  const model = { 'gpt-terra':'gpt-6.1-terra', deepseek:'deepseek-v3.2', grok:'grok-4.5', kimi:'kimi-k3.1-pro', claude:'claude-opus-4.6', 'gpt-luna':'gpt-6-luna', gemini:'gemini-pro-latest', minimax:'minimax-m3.1-flash', ling:'ling-3.1-flash', seed:'seed-2-1-turbo', ember:'muse-ember-1.1', 'muse-ember':'muse-ember-1.1', chatgpt:'gpt-5.5' }[id];
   if (!model) return;
   return room?.results?.find(result => !result.unavailable && result.cleanup === 'exited' &&
     ['discussion','panel'].includes(result.kind) && result.replies?.some(reply => reply.model === model));
