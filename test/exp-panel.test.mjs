@@ -26,13 +26,13 @@ test('panel: no key -> unavailable, no fake replies', async () => {
   assert.equal(panelKey({ EXPERIENTIAL_API_KEY: 'a', EXPERIENTIAL_GATEWAY_KEY: 'g' }), 'a');
 });
 
-test('panel: three models in parallel, partial failure tolerated', async () => {
+test('panel: six models in parallel, partial failure tolerated', async () => {
   const ok = await askPanel({ fetchImpl: expFetch(), key: 'test-exp-key', text: 'hi crew', project: 'general', now: NOW });
   assert.equal(ok.status, 'ok');
-  assert.deepEqual(ok.replies.map((r) => r.label), ['Terra', 'DeepSeek', 'Grok']);
+  assert.deepEqual(ok.replies.map((r) => r.label), ['Terra', 'DeepSeek', 'Grok', 'Kimi', 'Opus', 'Luna']);
   const partial = await askPanel({ fetchImpl: expFetch('grok-4.5'), key: 'test-exp-key', text: 'hi', project: 'general', now: NOW });
   assert.equal(partial.status, 'partial');
-  assert.equal(partial.replies.length, 2);
+  assert.equal(partial.replies.length, 5);
   const down = await askPanel({ fetchImpl: async () => { throw new Error('down'); }, key: 'k', text: 'hi', project: 'general' });
   assert.equal(down.status, 'unavailable');
   assert.deepEqual(down.replies, []);
@@ -76,7 +76,7 @@ test('handler: message post returns panel replies; replay does not double-post',
   const r = await post(sendBody);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.panel.status, 'ok');
-  assert.equal(r.body.panel.replies.length, 3);
+  assert.equal(r.body.panel.replies.length, 6);
   assert.ok(!JSON.stringify(r.body).includes('test-exp-key'));
   const replay = await post(sendBody);
   assert.equal(replay.status, 200);
@@ -130,7 +130,7 @@ test('discussion toggle parsing: checkbox, phrase, hash-bound', () => {
     orderHash({ kind: 'message', text: 'x', project: 'general', discussion: false }));
 });
 
-test('discussion: hard cap 3 rounds x 3 + synthesis, prior rounds visible', async () => {
+test('discussion: hard cap 3 rounds x 6 + synthesis, prior rounds visible', async () => {
   const f = discFetch((b) => `take from ${b.model}`);
   const r = await runDiscussion({ fetchImpl: f, key: 'k', text: 'rain?', project: 'general', now: NOW, rounds: 99 });
   assert.equal(r.status, 'ok');
@@ -138,9 +138,9 @@ test('discussion: hard cap 3 rounds x 3 + synthesis, prior rounds visible', asyn
   assert.equal(r.replies.length, DISCUSSION_MAX_MESSAGES);
   assert.equal(r.stopped, 'cap');
   assert.ok(r.synthesis?.content);
-  assert.equal(f.calls.length, 10); // 9 + synthesis, never more
-  assert.match(f.calls[3].messages[0].content, /Discussion so far/);
-  assert.match(f.calls[3].messages[0].content, /round 2 of 3/);
+  assert.equal(f.calls.length, 19); // 18 + synthesis, never more
+  assert.match(f.calls[6].messages[0].content, /Discussion so far/);
+  assert.match(f.calls[6].messages[0].content, /round 2 of 3/);
 });
 
 test('discussion: consensus auto-stops after round 1', async () => {
@@ -148,7 +148,7 @@ test('discussion: consensus auto-stops after round 1', async () => {
   const r = await runDiscussion({ fetchImpl: f, key: 'k', text: 'x', project: 'general', now: NOW });
   assert.equal(r.stopped, 'consensus');
   assert.equal(r.rounds, 1);
-  assert.equal(r.replies.length, 3);
+  assert.equal(r.replies.length, 6);
 });
 
 test('discussion: owner stop halts before next round, no synthesis spend', async () => {
@@ -183,7 +183,7 @@ test('handler: discussion post persists state; replay spends zero EXP', async ()
   const r = await post(sendBody);
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.panel.mode, 'discussion');
-  assert.equal(r.body.panel.replies.length, 9);
+  assert.equal(r.body.panel.replies.length, 18);
   assert.ok(r.body.panel.synthesis);
   const panelFile = [...gh.files.entries()].find(([k]) => k.endsWith('_panel.md'))[1].text;
   assert.match(panelFile, /Discussion mode/);
